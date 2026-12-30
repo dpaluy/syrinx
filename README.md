@@ -49,11 +49,9 @@ the first time you select it.
 | Whisper Base (default) | English | 145 MB |
 | Whisper Small | English | 488 MB |
 | Whisper Large v3 Turbo | English | 1,620 MB |
-| TinyASR | English, Spanish, Italian, Portuguese | 38 MB |
-| TinyASR | English, Russian, Ukrainian | 39 MB |
+| TinyASR | English | 34 MB |
 
-TinyASR detects which of its languages you spoke, once per dictation. Its files
-are stored in `~/Library/Application Support/Syrinx/TinyASR`.
+TinyASR files are stored in `~/Library/Application Support/Syrinx/TinyASR`.
 
 ## Required macOS permissions
 
@@ -124,7 +122,7 @@ release, follow the [release operations](docs/release-operations.md).
 
 Real-model integration tests require separately managed model and audio
 fixtures. Tests that need those fixtures report a skip when they are absent.
-The TinyASR test downloads its own models and uses macOS system voices:
+The TinyASR test downloads its own model and uses a macOS system voice:
 
 ```sh
 SYRINX_TINYASR_REAL_MODELS=1 swift test --package-path parrot --filter TinyASRTests

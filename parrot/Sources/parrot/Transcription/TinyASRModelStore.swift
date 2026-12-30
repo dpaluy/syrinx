@@ -2,7 +2,6 @@ import CryptoKit
 import Foundation
 
 enum TinyASRError: Error, LocalizedError, CustomStringConvertible {
-    case unknownModel(String)
     case downloadFailed(String)
     case checksumMismatch(String)
     case loadFailed(String)
@@ -10,7 +9,6 @@ enum TinyASRError: Error, LocalizedError, CustomStringConvertible {
 
     var description: String {
         switch self {
-        case .unknownModel(let id): return "Unknown TinyASR model \(id)"
         case .downloadFailed(let reason): return "Download failed: \(reason)"
         case .checksumMismatch(let name): return "\(name) failed its integrity check"
         case .loadFailed(let reason): return "Could not load the model: \(reason)"
@@ -32,7 +30,7 @@ struct TinyASRModelStore: Sendable {
     init(directory: URL? = nil, fetch: @escaping Fetch = { try await Self.download($0, progress: $1) }) {
         self.directory = directory ?? FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-            .appendingPathComponent("Syrinx/TinyASR/\(TinyASRPack.revision)", isDirectory: true)
+            .appendingPathComponent("Syrinx/TinyASR/\(TinyASRFiles.revision)", isDirectory: true)
         self.fetch = fetch
     }
 

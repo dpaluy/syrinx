@@ -28,11 +28,10 @@ fi
 rm -rf "$framework"
 mkdir -p "$framework/macos-arm64/Headers"
 cp "$library" "$framework/macos-arm64/libtinyasr.a"
-cp "$source_dir/include/tinyasr.h" "$source_dir/include/tinylid.h" "$framework/macos-arm64/Headers/"
+cp "$source_dir/include/tinyasr.h" "$framework/macos-arm64/Headers/"
 cat > "$framework/macos-arm64/Headers/module.modulemap" <<'EOF'
 module CTinyASR {
     header "tinyasr.h"
-    header "tinylid.h"
     export *
 }
 EOF

@@ -1,8 +1,7 @@
 import CTinyASR
 import Foundation
 
-/// Runs TinyASR in process. Each dictation is recognized in one language,
-/// which the bundled language detector picks from the model's languages.
+/// Runs TinyASR in process. Every dictation is recognized as English.
 actor TinyASRTranscriber: Transcriber {
     let modelID: String
     private let store: TinyASRModelStore
@@ -23,19 +22,15 @@ actor TinyASRTranscriber: Transcriber {
         if recognizer != nil { return }
         stateHandler?(.checking)
         do {
-            guard let pack = TinyASRPack.find(modelID: modelID) else {
-                throw TinyASRError.unknownModel(modelID)
-            }
             let stateHandler = self.stateHandler
-            try await store.install(pack.files) { progress in
+            try await store.install(TinyASRFiles.all) { progress in
                 stateHandler?(.downloading(progress: progress))
             }
             stateHandler?(.downloaded)
             stateHandler?(.loading)
             recognizer = try await TinyASRRecognizer.load(
-                recognizer: store.url(for: pack.recognizer),
-                voiceDetector: store.url(for: TinyASRPack.voiceDetector),
-                languageDetector: store.url(for: TinyASRPack.languageDetector)
+                recognizer: store.url(for: TinyASRFiles.recognizer),
+                voiceDetector: store.url(for: TinyASRFiles.voiceDetector)
             )
             stateHandler?(.ready)
         } catch {
@@ -51,7 +46,7 @@ actor TinyASRTranscriber: Transcriber {
     }
 }
 
-/// Owns the C models. Every call after loading runs on one serial queue.
+/// Owns the C model. Every call after loading runs on one serial queue.
 final class TinyASRRecognizer: @unchecked Sendable {
     private struct Word: Decodable {
         let text: String
@@ -62,54 +57,25 @@ final class TinyASRRecognizer: @unchecked Sendable {
 
     private let queue = DispatchQueue(label: "com.dpaluy.syrinx.tinyasr", qos: .userInitiated)
     private let models: OpaquePointer
-    private let languageDetector: OpaquePointer
-    private let languages: String
 
-    private init(models: OpaquePointer, languageDetector: OpaquePointer) {
+    private init(models: OpaquePointer) {
         self.models = models
-        self.languageDetector = languageDetector
-        self.languages = (0..<tinyasr_lang_count(models))
-            .compactMap { tinyasr_lang(models, $0).map { String(cString: $0) } }
-            .joined(separator: ",")
-        let threads = Self.performanceCoreCount()
-        tinyasr_set_threads(models, threads)
-        tinylid_set_threads(languageDetector, threads)
+        tinyasr_set_threads(models, Self.performanceCoreCount())
     }
 
     deinit {
         tinyasr_free(models)
-        tinylid_free(languageDetector)
     }
 
-    static func load(
-        recognizer: URL,
-        voiceDetector: URL,
-        languageDetector: URL
-    ) async throws -> TinyASRRecognizer {
+    static func load(recognizer: URL, voiceDetector: URL) async throws -> TinyASRRecognizer {
         try await Task.detached(priority: .userInitiated) {
-            let voiceData = try Data(contentsOf: voiceDetector)
-            let languageData = try Data(contentsOf: languageDetector)
-            let detector = languageData.withUnsafeBytes {
-                tinylid_load($0.bindMemory(to: UInt8.self).baseAddress, $0.count)
-            }
-            guard let detector else {
-                throw TinyASRError.loadFailed("invalid language detector")
-            }
-            let voiceStatus = voiceData.withUnsafeBytes {
-                tinylid_set_vad(detector, $0.bindMemory(to: UInt8.self).baseAddress, $0.count)
-            }
-            guard voiceStatus == 0 else {
-                tinylid_free(detector)
-                throw TinyASRError.loadFailed("invalid voice detector")
-            }
             var message = [CChar](repeating: 0, count: errorCapacity)
             guard let models = tinyasr_load_file(
                 recognizer.path, voiceDetector.path, &message, message.count
             ) else {
-                tinylid_free(detector)
                 throw TinyASRError.loadFailed(String(cString: message))
             }
-            return TinyASRRecognizer(models: models, languageDetector: detector)
+            return TinyASRRecognizer(models: models)
         }.value
     }
 
@@ -122,18 +88,8 @@ final class TinyASRRecognizer: @unchecked Sendable {
     }
 
     private func recognize(_ audio: [Float]) throws -> String {
-        var language = [CChar](repeating: 0, count: 32)
-        let detected = tinylid_detect(
-            languageDetector, audio, audio.count, languages, &language, language.count, nil
-        )
-        guard detected >= 0 else {
-            throw TinyASRError.recognitionFailed("language detection failed")
-        }
-        // Zero means that the recording contains no speech.
-        guard detected == 1 else { return "" }
-
         var message = [CChar](repeating: 0, count: Self.errorCapacity)
-        guard let file = tinyasr_file_new(models, language, 0, &message, message.count) else {
+        guard let file = tinyasr_file_new(models, "en", 0, &message, message.count) else {
             throw TinyASRError.recognitionFailed(String(cString: message))
         }
         defer { tinyasr_file_free(file) }

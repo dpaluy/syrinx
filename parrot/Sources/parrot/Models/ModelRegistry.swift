@@ -35,21 +35,12 @@ public enum ModelRegistry {
             recommended: false
         ),
         TranscriptionModel(
-            id: "tinyasr-en-es-it-pt",
-            displayName: "TinyASR (English, Spanish, Italian, Portuguese)",
+            id: "tinyasr-en",
+            displayName: "TinyASR (English)",
             engine: .tinyASR,
             whisperKitID: nil,
-            sizeMB: 38,
-            languages: ["en", "es", "it", "pt"],
-            recommended: false
-        ),
-        TranscriptionModel(
-            id: "tinyasr-en-ru-uk",
-            displayName: "TinyASR (English, Russian, Ukrainian)",
-            engine: .tinyASR,
-            whisperKitID: nil,
-            sizeMB: 39,
-            languages: ["en", "ru", "uk"],
+            sizeMB: 34,
+            languages: ["en"],
             recommended: false
         ),
         TranscriptionModel(

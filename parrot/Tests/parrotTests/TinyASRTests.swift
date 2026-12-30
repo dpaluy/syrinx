@@ -51,34 +51,22 @@ final class TinyASRTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: store.url(for: file).path))
     }
 
-    /// Downloads both real packs and recognizes speech from macOS system voices.
-    func testRealModelsRecognizeSpeech() async throws {
+    /// Downloads the real model and recognizes speech from a macOS system voice.
+    func testRealModelRecognizesEnglish() async throws {
         guard ProcessInfo.processInfo.environment["SYRINX_TINYASR_REAL_MODELS"] == "1" else {
-            throw XCTSkip("Set SYRINX_TINYASR_REAL_MODELS=1 to download and run the real models")
+            throw XCTSkip("Set SYRINX_TINYASR_REAL_MODELS=1 to download and run the real model")
         }
+        let model = try XCTUnwrap(ModelRegistry.find("tinyasr-en"))
         let store = TinyASRModelStore(directory: directory.appendingPathComponent("models"))
-        let english = try speech("The train leaves the station at seven in the morning.", voice: "Samantha")
-        // Process decomposes accents in arguments, so `say` cannot find voices such as Mónica.
-        let spanish = try speech("Mañana vamos a la biblioteca con mi hermana.", voice: "Paulina")
+        let transcriber = TinyASRTranscriber(model: model, store: store)
+        try await transcriber.prepare()
 
-        for pack in TinyASRPack.all {
-            let model = try XCTUnwrap(ModelRegistry.find(pack.modelID))
-            let transcriber = TinyASRTranscriber(model: model, store: store)
-            try await transcriber.prepare()
+        let audio = try speech("The train leaves the station at seven in the morning.", voice: "Samantha")
+        let text = try await transcriber.transcribe(audio)
+        XCTAssertTrue(text.lowercased().contains("train leaves the station"), text)
 
-            let text = try await transcriber.transcribe(english)
-            print("\(pack.modelID): \(text)")
-            XCTAssertTrue(text.lowercased().contains("train leaves the station"), text)
-
-            let silence = try await transcriber.transcribe([Float](repeating: 0, count: 16_000))
-            XCTAssertEqual(silence, "")
-
-            if model.languages.contains("es") {
-                let text = try await transcriber.transcribe(spanish)
-                print("\(pack.modelID): \(text)")
-                XCTAssertTrue(text.lowercased().contains("biblioteca"), text)
-            }
-        }
+        let silence = try await transcriber.transcribe([Float](repeating: 0, count: 16_000))
+        XCTAssertEqual(silence, "")
     }
 
     private func makeFile(_ contents: Data) throws -> (TinyASRFile, Data) {

@@ -18,12 +18,11 @@ final class ModelSelectionTests: XCTestCase {
         XCTAssertFalse(ModelRegistry.inProcessModels.isEmpty)
         XCTAssertTrue(ModelRegistry.inProcessModels.allSatisfy {
             $0.engine == .tinyASR
-                ? TinyASRPack.find(modelID: $0.id) != nil
-                : $0.engine == .whisperKit && $0.whisperKitID != nil
+                || ($0.engine == .whisperKit && $0.whisperKitID != nil)
         })
         XCTAssertEqual(
             ModelRegistry.inProcessModels.filter { $0.engine == .tinyASR }.map(\.id),
-            TinyASRPack.all.map(\.modelID)
+            ["tinyasr-en"]
         )
         XCTAssertFalse(ModelRegistry.inProcessModels.contains {
             $0.id == "parakeet-tdt-0.6b-v3"
@@ -37,8 +36,8 @@ final class ModelSelectionTests: XCTestCase {
             "whisper-small.en"
         )
         XCTAssertEqual(
-            ModelRegistry.preferredInProcessModel(selectedID: "tinyasr-en-es-it-pt")?.id,
-            "tinyasr-en-es-it-pt"
+            ModelRegistry.preferredInProcessModel(selectedID: "tinyasr-en")?.id,
+            "tinyasr-en"
         )
         XCTAssertEqual(
             ModelRegistry.preferredInProcessModel(selectedID: "parakeet-tdt-0.6b-v3")?.id,

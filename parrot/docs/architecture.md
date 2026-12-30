@@ -31,8 +31,8 @@ Syrinx.app
    `WhisperKitTranscriber` or `TinyASRTranscriber` publishes download, load,
    progress, and error states, and Parakeet remains development-only.
 6. The transcriber loads its local model and transcribes the completed sample
-   buffer in process. `TinyASRTranscriber` first detects which of the model's
-   languages was spoken. `TinyASRModelStore` checks each file against a pinned
+   buffer in process. `TinyASRTranscriber` always recognizes English.
+   `TinyASRModelStore` checks each file against a pinned
    SHA-256 digest and downloads missing or damaged files.
 7. The injected `TextOutputting` boundary sends the sanitized result through
    direct CGEvent typing by default or through explicit clipboard paste mode.

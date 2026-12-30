@@ -62,9 +62,9 @@ under `LICENSES/`.
 Revisions before `ded454fb883c967cbb970a866170ada4b7f85fc9` use GPL-3.0. Do not
 vendor source or models from them.
 
-Syrinx downloads the models from
+Syrinx downloads the model from
 [TelegramMessenger/TinyASR](https://huggingface.co/TelegramMessenger/TinyASR/tree/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239)
-(Apache License 2.0) when the user selects one. They were trained primarily on
+(Apache License 2.0) when the user selects it. It was trained primarily on
 [YODAS v3](https://huggingface.co/datasets/espnet/yodas3) (ESPnet, CC BY 3.0).
 The download includes [Silero VAD](https://github.com/snakers4/silero-vad)
 ([MIT License](LICENSES/silero-vad-LICENSE.txt)).

@@ -11,9 +11,8 @@
 
 ## 1.2.0 - 2026-12-29
 
-- Added two TinyASR speech models to Settings: English, Spanish, Italian, and
-  Portuguese, and English, Russian, and Ukrainian. Each one detects the spoken
-  language. Whisper Base stays the default.
+- Added TinyASR (English), a 34 MB speech model, to Settings. Whisper Base stays
+  the default.
 - Included third-party notices and license texts in the app bundle.
 
 ## 1.1.2 - 2026-09-02
