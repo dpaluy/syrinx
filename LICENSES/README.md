@@ -14,6 +14,8 @@ Third-party license files bundled with this repository:
 - `swift-asn1-LICENSE.txt`, Apache License 2.0.
 - `swift-collections-LICENSE.txt`, Apache License 2.0.
 - `yyjson-LICENSE.txt`, MIT License.
+- `tinyasr-LICENSE.txt`, Apache License 2.0.
+- `silero-vad-LICENSE.txt`, MIT License.
 
 The model manifest and third-party notices record the pinned model source,
 attribution, and unresolved license conflict. No model bytes are included.

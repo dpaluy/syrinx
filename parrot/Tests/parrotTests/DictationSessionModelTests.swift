@@ -243,7 +243,7 @@ final class DictationSessionModelTests: XCTestCase {
         XCTAssertFalse(changed)
         XCTAssertNil(preferences.selectedModelID)
         XCTAssertEqual(session.settingsState.model.id, initial.id)
-        XCTAssertTrue(session.settingsState.selectableModels.allSatisfy { $0.engine == .whisperKit })
+        XCTAssertTrue(session.settingsState.selectableModels.allSatisfy { $0.engine != .parakeet })
     }
 
     private func makeSession(

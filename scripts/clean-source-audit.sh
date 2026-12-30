@@ -10,7 +10,7 @@ if rg -n "MacParakeet|GPL-3\.0 application source|copied application" \
   exit 1
 fi
 
-if rg -n '\x{2014}' --hidden --glob '!.git/**' --glob '!.build/**' --glob '!**/.build/**' \
+if rg -n '\x{2014}' --hidden --glob '!vendor/**' --glob '!.git/**' --glob '!.build/**' --glob '!**/.build/**' \
   --glob '!scripts/clean-source-audit.sh' .; then
   echo "em dash found" >&2
   exit 1

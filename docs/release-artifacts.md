@@ -17,8 +17,8 @@ It declares only Microphone and Accessibility usage descriptions. The app
 does not request Full Disk Access, Screen Recording, Input Monitoring, or
 Automation.
 
-The archive contains no Whisper model bytes. WhisperKit downloads its selected
-model on the user's Mac on first launch. Audio is captured and transcribed in
+The archive contains no Whisper or TinyASR model bytes. Syrinx downloads the
+selected model on the user's Mac on first use. Audio is captured and transcribed in
 the app process.
 
 ## Release outputs

@@ -8,6 +8,7 @@ agreed first.
 
 - Apple Silicon Mac with macOS 14 or later
 - Swift 6 toolchain
+- Rust 1.85 or later for the vendored TinyASR engine
 - No model files, audio fixtures, credentials, or personal data in Git
 
 Keep changes scoped. Add tests for observable behavior. Do not weaken

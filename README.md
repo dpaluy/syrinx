@@ -9,7 +9,7 @@ transcription.
 
 ## Project status
 
-Current version: **1.1.2**. See the [changelog](CHANGELOG.md) for release notes.
+Current version: **1.2.0**. See the [changelog](CHANGELOG.md) for release notes.
 
 Syrinx is pre-release software. A signed and notarized Mac application is not
 available until the signing, notarization, and clean-machine gates pass. The
@@ -22,7 +22,7 @@ not part of the end-user application.
 - Apple Silicon Mac
 - macOS 14 or later
 - No developer tools are required for end users.
-- Internet access for the first Whisper model download
+- Internet access for the first download of each model
 
 ## Quick start
 
@@ -38,6 +38,20 @@ not part of the end-user application.
 The first launch downloads and loads the recommended Whisper Base English
 model. Syrinx runs as a menu bar application and has no Terminal command in
 the end-user flow.
+
+## Choose a speech model
+
+Open **Settings** from the menu bar icon and pick a model. Syrinx downloads it
+the first time you select it.
+
+| Model | Languages | Download |
+| --- | --- | ---: |
+| Whisper Base (default) | English | 145 MB |
+| Whisper Small | English | 488 MB |
+| Whisper Large v3 Turbo | English | 1,620 MB |
+| TinyASR | English | 34 MB |
+
+TinyASR files are stored in `~/Library/Application Support/Syrinx/TinyASR`.
 
 ## Required macOS permissions
 
@@ -64,9 +78,12 @@ or Automation permission.
 The source checkout contains the reusable client package, the Syrinx.app
 target, and a development CLI. The CLI is not the end-user distribution.
 
-Build both development packages:
+Building the client needs [Rust](https://rustup.rs) 1.85 or later for the vendored
+TinyASR engine. Build the engine once, then both development packages. Run the
+engine script again after you change `vendor/tinyasr`.
 
 ```sh
+./scripts/build-tinyasr.sh
 swift build
 swift build --package-path parrot
 ```
@@ -90,21 +107,26 @@ swift test --package-path parrot
 
 ### Build a release version
 
-From the repository root, run this command and replace `1.1.2` with the
+From the repository root, run this command and replace `1.2.0` with the
 version that you want to build:
 
 ```sh
 ./scripts/release/build-app.sh --swift-build --unsigned-dry-run \
-  --skip-source-validation --version 1.1.2 --tag v1.1.2 \
-  --output-dir dist/1.1.2
+  --skip-source-validation --version 1.2.0 --tag v1.2.0 \
+  --output-dir dist/1.2.0
 ```
 
-The command creates `dist/1.1.2/Syrinx-1.1.2.zip`. The archive contains the
+The command creates `dist/1.2.0/Syrinx-1.2.0.zip`. The archive contains the
 release build of `Syrinx.app`, but it is unsigned. For a signed and notarized
 release, follow the [release operations](docs/release-operations.md).
 
 Real-model integration tests require separately managed model and audio
 fixtures. Tests that need those fixtures report a skip when they are absent.
+The TinyASR test downloads its own model and uses a macOS system voice:
+
+```sh
+SYRINX_TINYASR_REAL_MODELS=1 swift test --package-path parrot --filter TinyASRTests
+```
 
 The root native Parakeet service is only a development and integration
 component. Before installing its model, read the
@@ -133,6 +155,7 @@ parrot/Tests/           Dictation client tests
 docs/                   Architecture and release documentation
 scripts/                Contributor and release verification tools
 Packaging/              Installer and package contracts
+vendor/tinyasr/         TinyASR speech engine source (Rust)
 ```
 
 The client and native service are separate Swift packages so WhisperKit and

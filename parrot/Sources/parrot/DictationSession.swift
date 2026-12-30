@@ -216,7 +216,7 @@ public final class DictationSession {
     public func setModel(_ requestedModel: TranscriptionModel) async -> Bool {
         guard phase == .idle,
               settingsState.modelChangeAllowed,
-              let selectedModel = ModelRegistry.inProcessWhisperKitModels.first(where: {
+              let selectedModel = ModelRegistry.inProcessModels.first(where: {
                   $0.id == requestedModel.id
               })
         else { return false }
@@ -275,7 +275,7 @@ public final class DictationSession {
 
     private func prepareCurrentModel() async throws {
         publishModelState(.checking)
-        if model.engine != .whisperKit {
+        if model.engine == .parakeet {
             publishModelState(.loading)
         }
         do {
@@ -606,6 +606,8 @@ public final class DictationSession {
         switch model.engine {
         case .whisperKit:
             return WhisperKitTranscriber(model: model, onStateChange: onStateChange)
+        case .tinyASR:
+            return TinyASRTranscriber(model: model, onStateChange: onStateChange)
         case .parakeet:
             return try TranscriberFactory.make(model: model)
         }

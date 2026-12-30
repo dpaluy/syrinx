@@ -6,9 +6,11 @@ do not run this package, its CLI, or a source build.
 
 ## Build and test
 
-Run these commands from this directory:
+Run these commands from this directory. The TinyASR engine needs Rust 1.85 or
+later:
 
 ```sh
+../scripts/build-tinyasr.sh
 swift build --product syrinx --configuration release
 swift test
 ```
@@ -29,7 +31,8 @@ Syrinx runs as a menu bar-only application. On first launch it explains the
 required Microphone and Accessibility permissions and the required Fn or
 Globe key setting, Do Nothing. It downloads the recommended Whisper Base
 English model through WhisperKit and keeps audio and transcription in the
-process on the Mac. Settings lists only the in-process WhisperKit models.
+process on the Mac. Settings lists only the in-process WhisperKit and
+TinyASR models.
 Selecting a model while dictation is idle downloads and prepares it with the
 existing progress UI, then keeps that choice for the next launch. Existing
 users stay on the recommended model until they select another one.
@@ -125,6 +128,7 @@ Tests/parrotTests/    Client and app contract tests
 
 - **Swift**  -  Swift Package Manager targets
 - **WhisperKit**  -  in-process local Whisper inference
+- **TinyASR**  -  in-process local English inference, vendored Rust library
 - **Parakeet service adapter**  -  optional loopback HTTP development path
 - **AVAudioEngine**  -  microphone capture
 - **CGEventTap**  -  global hotkey

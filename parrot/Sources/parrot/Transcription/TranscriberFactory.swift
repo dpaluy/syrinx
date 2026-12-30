@@ -9,6 +9,8 @@ public enum TranscriberFactory {
         switch model.engine {
         case .whisperKit:
             return WhisperKitTranscriber(model: model)
+        case .tinyASR:
+            return TinyASRTranscriber(model: model)
         case .parakeet:
             let configuration = try ParakeetConfiguration(
                 urlString: parakeetURL,

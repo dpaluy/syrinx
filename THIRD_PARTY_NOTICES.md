@@ -50,6 +50,27 @@ The Parrot component retains its original MIT notice in
 `parrot/LICENSE`. License texts for the Parrot dependency graph are copied
 under `LICENSES/`.
 
+## TinyASR
+
+- Project: [TinyASR](https://github.com/dkaraush/tinyasr)
+- Revision: `c2e03f26442ab2e4b9e14c3919a85eede2f86d84`
+- License: Apache License 2.0
+- Bundled license: [LICENSES/tinyasr-LICENSE.txt](LICENSES/tinyasr-LICENSE.txt)
+- Source: unmodified `src`, `include`, `Cargo.toml`, and `LICENSE` in
+  `vendor/tinyasr`, plus a generated `Cargo.lock`
+
+Revisions before `ded454fb883c967cbb970a866170ada4b7f85fc9` use GPL-3.0. Do not
+vendor source or models from them.
+
+Syrinx downloads the model from
+[TelegramMessenger/TinyASR](https://huggingface.co/TelegramMessenger/TinyASR/tree/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239)
+(Apache License 2.0) when the user selects it. It was trained primarily on
+[YODAS v3](https://huggingface.co/datasets/espnet/yodas3) (ESPnet, CC BY 3.0).
+The download includes [Silero VAD](https://github.com/snakers4/silero-vad)
+([MIT License](LICENSES/silero-vad-LICENSE.txt)).
+
+## Model bytes
+
 The model manifest records Core ML model attribution and the unresolved
 license conflict. No model bytes are present in this repository.
 

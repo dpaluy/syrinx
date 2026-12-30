@@ -11,13 +11,13 @@ Syrinx.app
    |
    +--> first-run permission guidance
    |
-   +--> HotkeyMonitor --> AudioCapture --> WhisperKitTranscriber --> TextOutputting
+   +--> HotkeyMonitor --> AudioCapture --> Transcriber ----------> TextOutputting
    |                         |                    |                      |
    |                         |                    |                CGEvent or paste
    |                         +--> RecordingOverlay
    |                         +--> MenuBarController
    |
-   +--> local UserDefaults and WhisperKit model files
+   +--> local UserDefaults and speech model files
 ```
 
 1. The app explains Microphone and Accessibility access and asks the user to
@@ -25,13 +25,15 @@ Syrinx.app
 2. `HotkeyMonitor` observes Fn press and release after Accessibility access is
    granted.
 3. `AudioCapture` records 16 kHz mono samples only while Fn is held.
-4. `ModelRegistry.inProcessWhisperKitModels` supplies the shipping Settings
+4. `ModelRegistry.inProcessModels` supplies the shipping Settings
    picker. A valid persisted choice replaces the recommended default on launch.
 5. Model changes start only while dictation is idle. The selected
-   `WhisperKitTranscriber` uses the existing download, load, progress, and error
-   states, and Parakeet remains development-only.
-6. `WhisperKitTranscriber` loads the local Whisper model and transcribes the
-   completed sample buffer in process.
+   `WhisperKitTranscriber` or `TinyASRTranscriber` publishes download, load,
+   progress, and error states, and Parakeet remains development-only.
+6. The transcriber loads its local model and transcribes the completed sample
+   buffer in process. `TinyASRTranscriber` always recognizes English.
+   `TinyASRModelStore` checks each file against a pinned
+   SHA-256 digest and downloads missing or damaged files.
 7. The injected `TextOutputting` boundary sends the sanitized result through
    direct CGEvent typing by default or through explicit clipboard paste mode.
 8. Clipboard paste restores all prior item representations only when the
@@ -66,8 +68,8 @@ commands belong to the root package. None of these components are used by the
 Sources/parrot/
   Audio/             Microphone capture and WAV test helpers
   Input/             Fn monitor and cursor text injection
-  Models/            Whisper model registry
-  Transcription/     In-process WhisperKit path and dev adapters
+  Models/            Speech model registry and TinyASR file pins
+  Transcription/     In-process WhisperKit and TinyASR paths, dev adapters
   UI/                Overlay and menu bar state
   AppContract.swift  Product identity and permission copy
   DictationSession.swift

@@ -8,7 +8,7 @@ these gates have evidence for the exact tagged commit:
 1. The `Syrinx.app` bundle has product name `Syrinx`, executable `syrinx`,
    bundle identifier `com.dpaluy.syrinx`, and minimum macOS 14.0.
 2. The app declares Microphone and Accessibility usage descriptions only.
-3. The app uses the in-process WhisperKit path and contains no downloaded model
+3. The app uses the in-process WhisperKit and TinyASR paths and contains no downloaded model
    bytes.
 4. The build job passes both client package tests, the clean-source audit, and
    app archive verification.

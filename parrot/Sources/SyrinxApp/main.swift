@@ -42,7 +42,7 @@ final class SyrinxAppDelegate: NSObject, NSApplicationDelegate {
         } catch {
             showError(
                 title: "Syrinx could not start",
-                message: "The selected Whisper model is not available."
+                message: "The selected model is not available."
             )
         }
     }
@@ -65,7 +65,7 @@ final class SyrinxAppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
-        session.setStatus("loading Whisper model")
+        session.setStatus("loading model")
         do {
             try await session.prepare()
             try session.start()
@@ -73,7 +73,7 @@ final class SyrinxAppDelegate: NSObject, NSApplicationDelegate {
             session.setStatus("could not start")
             showError(
                 title: "Syrinx could not start",
-                message: "Syrinx could not load the local Whisper model or register the selected shortcut. Check Microphone and Accessibility access, then verify the selected shortcut is available."
+                message: "Syrinx could not load the selected model or register the selected shortcut. Check Microphone and Accessibility access, then verify the selected shortcut is available."
             )
         }
     }
