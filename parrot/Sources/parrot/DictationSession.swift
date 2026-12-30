@@ -66,6 +66,8 @@ public final class DictationSession {
     private var workingHotkeyChoice: HotkeyChoice
     private var recordingLimitTask: Task<Void, Never>?
     private var transcriptionTask: Task<Void, Never>?
+    /// Transcribes the current recording as it is made, if the engine can.
+    private var liveTranscription: (any LiveTranscription)?
     private var modelChangeInProgress = false
     private var shortcutMonitoringFailed = false
     private(set) var phase: Phase = .idle
@@ -533,8 +535,12 @@ public final class DictationSession {
               phase == .idle
         else { return }
         let token = nextSessionToken()
+        let live = transcriber.startLive()
+        // Weak, so the capture does not keep a finished recording's model loaded.
+        capture.onSamples = live.map { live in { [weak live] in live?.push($0) } }
         do {
             try capture.start()
+            liveTranscription = live
             setPhase(.recording)
             overlay.show(.recording)
             menuBar.setRecording(true)
@@ -560,7 +566,10 @@ public final class DictationSession {
         recordingLimitTask?.cancel()
         recordingLimitTask = nil
         let samples = capture.stop()
+        let live = liveTranscription
+        liveTranscription = nil
         guard UtteranceAcceptancePolicy.accepts(sampleCount: samples.count) else {
+            live?.cancel()
             resetActiveSessionUI()
             onDictationFinished?(.heardNothing)
             return
@@ -572,7 +581,11 @@ public final class DictationSession {
         let transcriber = self.transcriber
         transcriptionTask = Task { [weak self, transcriber] in
             do {
-                let text = try await transcriber.transcribe(samples)
+                let text = if let live {
+                    try await live.finish(samples)
+                } else {
+                    try await transcriber.transcribe(samples)
+                }
                 guard let self,
                       sessionToken == token,
                       phase == .transcribing
@@ -645,6 +658,8 @@ public final class DictationSession {
         recordingLimitTask = nil
         transcriptionTask?.cancel()
         transcriptionTask = nil
+        liveTranscription?.cancel()
+        liveTranscription = nil
     }
 
     private static func makeTranscriber(

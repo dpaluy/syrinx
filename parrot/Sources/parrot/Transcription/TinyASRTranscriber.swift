@@ -1,12 +1,14 @@
 import CTinyASR
 import Foundation
+import os
 
 /// Runs TinyASR in process. Every dictation is recognized as English.
 actor TinyASRTranscriber: Transcriber {
     let modelID: String
     private let store: TinyASRModelStore
     private let stateHandler: (@Sendable (ModelLifecycleState) -> Void)?
-    private var recognizer: TinyASRRecognizer?
+    /// Locked rather than isolated so a recording can start without waiting.
+    private let recognizer = OSAllocatedUnfairLock<TinyASRRecognizer?>(initialState: nil)
 
     init(
         model: TranscriptionModel,
@@ -19,7 +21,7 @@ actor TinyASRTranscriber: Transcriber {
     }
 
     func prepare() async throws {
-        if recognizer != nil { return }
+        if recognizer.withLock({ $0 }) != nil { return }
         stateHandler?(.checking)
         do {
             let stateHandler = self.stateHandler
@@ -28,10 +30,11 @@ actor TinyASRTranscriber: Transcriber {
             }
             stateHandler?(.downloaded)
             stateHandler?(.loading)
-            recognizer = try await TinyASRRecognizer.load(
+            let loaded = try await TinyASRRecognizer.load(
                 recognizer: store.url(for: TinyASRFiles.recognizer),
                 voiceDetector: store.url(for: TinyASRFiles.voiceDetector)
             )
+            recognizer.withLock { $0 = loaded }
             stateHandler?(.ready)
         } catch {
             stateHandler?(.failed(String(describing: error)))
@@ -40,23 +43,22 @@ actor TinyASRTranscriber: Transcriber {
     }
 
     func transcribe(_ audio: [Float]) async throws -> String {
-        if recognizer == nil { try await prepare() }
-        guard let recognizer else { throw TranscriberError.notLoaded }
-        return try await recognizer.transcribe(audio)
+        try await prepare()
+        guard let live = startLive() else { throw TranscriberError.notLoaded }
+        return try await live.finish(audio)
+    }
+
+    nonisolated func startLive() -> (any LiveTranscription)? {
+        recognizer.withLock { $0 }.map(TinyASRLiveTranscription.init)
     }
 }
 
 /// Owns the C model. Every call after loading runs on one serial queue.
 final class TinyASRRecognizer: @unchecked Sendable {
-    private struct Word: Decodable {
-        let text: String
-        let join: Bool?
-    }
+    fileprivate static let errorCapacity = 512
 
-    private static let errorCapacity = 512
-
-    private let queue = DispatchQueue(label: "com.dpaluy.syrinx.tinyasr", qos: .userInitiated)
-    private let models: OpaquePointer
+    fileprivate let queue = DispatchQueue(label: "com.dpaluy.syrinx.tinyasr", qos: .userInitiated)
+    fileprivate let models: OpaquePointer
 
     private init(models: OpaquePointer) {
         self.models = models
@@ -79,38 +81,100 @@ final class TinyASRRecognizer: @unchecked Sendable {
         }.value
     }
 
-    func transcribe(_ audio: [Float]) async throws -> String {
-        try await withCheckedThrowingContinuation { continuation in
-            queue.async {
-                continuation.resume(with: Result { try self.recognize(audio) })
-            }
-        }
-    }
-
-    private func recognize(_ audio: [Float]) throws -> String {
-        var message = [CChar](repeating: 0, count: Self.errorCapacity)
-        guard let file = tinyasr_file_new(models, "en", 0, &message, message.count) else {
-            throw TinyASRError.recognitionFailed(String(cString: message))
-        }
-        defer { tinyasr_file_free(file) }
-        tinyasr_file_push(file, audio, audio.count)
-        tinyasr_file_finish(file)
-
-        var text = ""
-        while let json = tinyasr_file_next(file) {
-            let words = try JSONDecoder().decode([Word].self, from: Data(String(cString: json).utf8))
-            for word in words {
-                if !text.isEmpty, word.join != true { text += " " }
-                text += word.text
-            }
-        }
-        return TextOutputPolicy.sanitize(text)
-    }
-
     private static func performanceCoreCount() -> UInt32 {
         var count: Int32 = 1
         var size = MemoryLayout<Int32>.size
         sysctlbyname("hw.perflevel0.physicalcpu", &count, &size, nil, 0)
         return UInt32(max(1, count))
+    }
+}
+
+/// Feeds one recording to TinyASR, which decodes each sentence as it ends.
+final class TinyASRLiveTranscription: LiveTranscription, @unchecked Sendable {
+    private struct Word: Decodable {
+        let text: String
+        let join: Bool?
+    }
+
+    private struct Intake {
+        var pushedCount = 0
+        var closed = false
+        var cancelled = false
+    }
+
+    private let recognizer: TinyASRRecognizer
+    private let intake = OSAllocatedUnfairLock(initialState: Intake())
+    // Used only on the recognizer's queue.
+    private var file: OpaquePointer?
+    private var text = ""
+    private var failure: Error?
+
+    init(recognizer: TinyASRRecognizer) {
+        self.recognizer = recognizer
+    }
+
+    /// Queued work retains this object, so none is left when it is freed.
+    deinit {
+        tinyasr_file_free(file)
+    }
+
+    func push(_ samples: [Float]) {
+        // Queued under the lock so chunks keep their order.
+        intake.withLock { state in
+            guard !state.closed else { return }
+            state.pushedCount += samples.count
+            recognizer.queue.async { self.recognize(samples) }
+        }
+    }
+
+    func finish(_ recording: [Float]) async throws -> String {
+        try await withCheckedThrowingContinuation { continuation in
+            intake.withLock { state in
+                state.closed = true
+                let rest = Array(recording.dropFirst(state.pushedCount))
+                recognizer.queue.async {
+                    self.recognize(rest, isLast: true)
+                    continuation.resume(with: Result {
+                        if let failure = self.failure { throw failure }
+                        return TextOutputPolicy.sanitize(self.text)
+                    })
+                }
+            }
+        }
+    }
+
+    func cancel() {
+        intake.withLock { state in
+            state.closed = true
+            state.cancelled = true
+        }
+    }
+
+    private func recognize(_ samples: [Float], isLast: Bool = false) {
+        guard failure == nil, !intake.withLock({ $0.cancelled }) else { return }
+        do {
+            let file = try openFile()
+            tinyasr_file_push(file, samples, samples.count)
+            if isLast { tinyasr_file_finish(file) }
+            while let json = tinyasr_file_next(file) {
+                let words = try JSONDecoder().decode([Word].self, from: Data(String(cString: json).utf8))
+                for word in words {
+                    if !text.isEmpty, word.join != true { text += " " }
+                    text += word.text
+                }
+            }
+        } catch {
+            failure = error
+        }
+    }
+
+    private func openFile() throws -> OpaquePointer {
+        if let file { return file }
+        var message = [CChar](repeating: 0, count: TinyASRRecognizer.errorCapacity)
+        guard let opened = tinyasr_file_new(recognizer.models, "en", 0, &message, message.count) else {
+            throw TinyASRError.recognitionFailed(String(cString: message))
+        }
+        file = opened
+        return opened
     }
 }

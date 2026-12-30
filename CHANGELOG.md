@@ -9,6 +9,11 @@
 - Recorded the unresolved Parakeet model-card license conflict as a release
   gate. Model bytes are not included.
 
+## 1.3.2 - 2026-12-30
+
+- TinyASR now transcribes while you speak, so long dictations appear sooner
+  after you release the shortcut.
+
 ## 1.3.1 - 2026-12-30
 
 - Added an About section to Settings with the version and a link to

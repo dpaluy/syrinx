@@ -412,6 +412,7 @@ private actor DeferredModelTranscriber: Transcriber {
 
 private final class ModelAudioCapture: AudioCapturing {
     var onLevel: ((Float) -> Void)?
+    var onSamples: (([Float]) -> Void)?
     private var results: [[Float]]
     private var isRecording = false
 
