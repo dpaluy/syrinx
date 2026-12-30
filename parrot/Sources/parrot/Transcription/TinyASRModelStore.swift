@@ -94,10 +94,10 @@ struct TinyASRModelStore: Sendable {
         _ url: URL,
         progress: @escaping @Sendable (Double) -> Void
     ) async throws -> Data {
-        let observation = ObservationBox()
-        defer { observation.value?.invalidate() }
+        let relay = ProgressRelay(progress)
         return try await withCheckedThrowingContinuation { continuation in
             let task = URLSession.shared.downloadTask(with: url) { file, response, error in
+                relay.finish()
                 do {
                     if let error { throw error }
                     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -109,15 +109,38 @@ struct TinyASRModelStore: Sendable {
                     continuation.resume(throwing: error)
                 }
             }
-            observation.value = task.progress.observe(\.fractionCompleted) { value, _ in
-                progress(value.fractionCompleted)
-            }
+            relay.observe(task.progress)
             task.resume()
         }
     }
 }
 
-/// Keeps the progress observation alive until the download returns.
-private final class ObservationBox: @unchecked Sendable {
-    var value: NSKeyValueObservation?
+/// Forwards download progress until the download ends. A later update would
+/// overwrite the ready or failed state that follows it.
+private final class ProgressRelay: @unchecked Sendable {
+    private let lock = NSLock()
+    private let report: @Sendable (Double) -> Void
+    private var observation: NSKeyValueObservation?
+    private var finished = false
+
+    init(_ report: @escaping @Sendable (Double) -> Void) {
+        self.report = report
+    }
+
+    func observe(_ progress: Progress) {
+        observation = progress.observe(\.fractionCompleted) { [weak self] value, _ in
+            self?.forward(value.fractionCompleted)
+        }
+    }
+
+    func finish() {
+        lock.withLock { finished = true }
+        observation?.invalidate()
+    }
+
+    private func forward(_ fraction: Double) {
+        lock.withLock {
+            if !finished { report(fraction) }
+        }
+    }
 }

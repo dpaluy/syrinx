@@ -13,21 +13,20 @@ if ! command -v cargo >/dev/null 2>&1; then
 fi
 
 MACOSX_DEPLOYMENT_TARGET=14.0 \
-RUSTFLAGS="--remap-path-prefix=$repo_root=." \
+CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$repo_root=." \
     cargo build --release --locked --features c-api \
     --target aarch64-apple-darwin \
     --manifest-path "$source_dir/Cargo.toml" \
     --target-dir "$target_dir"
 
 library="$target_dir/aarch64-apple-darwin/release/libtinyasr.a"
-if [ -f "$framework/macos-arm64/libtinyasr.a" ] &&
-    cmp -s "$library" "$framework/macos-arm64/libtinyasr.a"; then
+if cmp -s "$library" "$framework/macos-arm64/libtinyasr.a" &&
+    cmp -s "$source_dir/include/tinyasr.h" "$framework/macos-arm64/Headers/tinyasr.h"; then
     exit 0
 fi
 
 rm -rf "$framework"
 mkdir -p "$framework/macos-arm64/Headers"
-cp "$library" "$framework/macos-arm64/libtinyasr.a"
 cp "$source_dir/include/tinyasr.h" "$framework/macos-arm64/Headers/"
 cat > "$framework/macos-arm64/Headers/module.modulemap" <<'EOF'
 module CTinyASR {
@@ -64,3 +63,6 @@ cat > "$framework/Info.plist" <<'EOF'
 </dict>
 </plist>
 EOF
+
+# Copied last: the check above treats a matching library as a complete framework.
+cp "$library" "$framework/macos-arm64/libtinyasr.a"

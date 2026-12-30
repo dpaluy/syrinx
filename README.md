@@ -78,7 +78,7 @@ or Automation permission.
 The source checkout contains the reusable client package, the Syrinx.app
 target, and a development CLI. The CLI is not the end-user distribution.
 
-Building the client needs a [Rust toolchain](https://rustup.rs) for the vendored
+Building the client needs [Rust](https://rustup.rs) 1.85 or later for the vendored
 TinyASR engine. Build the engine once, then both development packages. Run the
 engine script again after you change `vendor/tinyasr`.
 
