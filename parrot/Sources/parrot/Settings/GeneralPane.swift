@@ -15,8 +15,11 @@ struct GeneralPane: View {
                 permission(.microphone, title: "Microphone")
                 permission(.accessibility, title: "Accessibility")
             }
-            Section {
+            Section("About") {
                 LabeledContent("Version", value: state.appVersion)
+                LabeledContent("Powered by MajesticLabs") {
+                    Link("majesticlabs.dev", destination: URL(string: "https://majesticlabs.dev")!)
+                }
             }
         }
         .settingsPane()
