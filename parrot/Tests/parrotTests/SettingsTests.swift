@@ -90,8 +90,8 @@ final class SettingsTests: XCTestCase {
 
     func testTextOutputModesHaveExplicitUserFacingNames() {
         XCTAssertEqual(TextOutputMode.allCases.map(\.displayName), [
-            "Direct typing",
-            "Clipboard paste",
+            "Typing",
+            "Pasting",
         ])
     }
 
@@ -259,18 +259,18 @@ final class SettingsTests: XCTestCase {
         )
     }
 
-    func testModelStateDisplayIncludesProgressAndFailure() {
-        XCTAssertEqual(ModelLifecycleState.checking.displayText, "Checking for model")
-        XCTAssertEqual(
-            ModelLifecycleState.downloading(progress: 0.42).displayText,
-            "Downloading model (42%)"
-        )
-        XCTAssertEqual(ModelLifecycleState.downloaded.displayText, "Model downloaded")
-        XCTAssertEqual(ModelLifecycleState.loading.displayText, "Loading model")
-        XCTAssertEqual(ModelLifecycleState.ready.displayText, "Model ready")
-        XCTAssertEqual(
-            ModelLifecycleState.failed("network unavailable").displayText,
-            "Model failed: network unavailable"
-        )
+    func testModelStateNamesTheModelAndWhatItIsDoing() {
+        func text(_ state: ModelLifecycleState, _ failure: ModelFailure = .download) -> String {
+            state.displayText(modelName: "Whisper Base", failure: failure)
+        }
+
+        XCTAssertEqual(text(.checking), "Getting Whisper Base ready…")
+        XCTAssertEqual(text(.downloading(progress: 0.42)), "Downloading Whisper Base… 42%")
+        XCTAssertEqual(text(.downloading(progress: nil)), "Downloading Whisper Base…")
+        XCTAssertEqual(text(.downloaded), "Getting Whisper Base ready…")
+        XCTAssertEqual(text(.loading), "Getting Whisper Base ready…")
+        XCTAssertEqual(text(.ready), "Whisper Base is ready")
+        XCTAssertEqual(text(.failed("NSURLErrorDomain")), "Whisper Base didn’t download")
+        XCTAssertEqual(text(.failed("CoreML"), .load), "Whisper Base didn’t load")
     }
 }

@@ -9,7 +9,7 @@ transcription.
 
 ## Project status
 
-Current version: **1.2.0**. See the [changelog](CHANGELOG.md) for release notes.
+Current version: **1.3.0**. See the [changelog](CHANGELOG.md) for release notes.
 
 Syrinx is pre-release software. A signed and notarized Mac application is not
 available until the signing, notarization, and clean-machine gates pass. The
@@ -29,20 +29,20 @@ not part of the end-user application.
 1. Download `Syrinx-<version>.zip` from GitHub Releases.
 2. Open the archive and move `Syrinx.app` to Applications.
 3. Open Syrinx.app.
-4. On first launch, set the Fn or Globe key to **Do Nothing** in System
-   Settings > Keyboard. Grant Syrinx **Microphone** and **Accessibility**
-   access when macOS asks.
+4. Follow the setup window. It sets up the Fn key, **Microphone** and
+   **Accessibility** access, and the first model download, then lets you try a
+   dictation.
 5. Click into the text field where you want the transcript, hold Fn, speak,
    and release Fn.
 
-The first launch downloads and loads the recommended Whisper Base English
-model. Syrinx runs as a menu bar application and has no Terminal command in
+If you close setup early, choose **Finish Setting Up Syrinx…** from the menu
+bar icon. Syrinx runs as a menu bar application and has no Terminal command in
 the end-user flow.
 
 ## Choose a speech model
 
-Open **Settings** from the menu bar icon and pick a model. Syrinx downloads it
-the first time you select it.
+Open **Settings** from the menu bar icon, choose the **Model** tab, and pick a
+model. Syrinx downloads it the first time you select it.
 
 | Model | Languages | Download |
 | --- | --- | ---: |
@@ -61,7 +61,7 @@ Syrinx needs these permissions:
 - **Accessibility** to detect the global Fn key and insert the transcript at
   the active cursor.
 
-Syrinx requests both permissions when you first open it. You can also enable
+The setup window asks for both permissions. You can also enable
 them manually in **System Settings > Privacy & Security**. Quit and reopen
 Syrinx after you change Accessibility access.
 
@@ -107,16 +107,16 @@ swift test --package-path parrot
 
 ### Build a release version
 
-From the repository root, run this command and replace `1.2.0` with the
+From the repository root, run this command and replace `1.3.0` with the
 version that you want to build:
 
 ```sh
 ./scripts/release/build-app.sh --swift-build --unsigned-dry-run \
-  --skip-source-validation --version 1.2.0 --tag v1.2.0 \
-  --output-dir dist/1.2.0
+  --skip-source-validation --version 1.3.0 --tag v1.3.0 \
+  --output-dir dist/1.3.0
 ```
 
-The command creates `dist/1.2.0/Syrinx-1.2.0.zip`. The archive contains the
+The command creates `dist/1.3.0/Syrinx-1.3.0.zip`. The archive contains the
 release build of `Syrinx.app`, but it is unsigned. For a signed and notarized
 release, follow the [release operations](docs/release-operations.md).
 

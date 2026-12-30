@@ -62,7 +62,7 @@ final class DictationSessionShortcutTests: XCTestCase {
         XCTAssertEqual(session.settingsState.hotkeyChoice, .fnOrGlobe)
         XCTAssertEqual(
             session.settingsState.shortcutError,
-            "Could not activate \(HotkeyChoice.rightCommand.displayName)"
+            "macOS wouldn’t let Syrinx use Right ⌘, so the shortcut is still fn. Try a different one."
         )
 
         session.stop()
@@ -116,7 +116,10 @@ final class DictationSessionShortcutTests: XCTestCase {
         XCTAssertTrue(factory.monitors.allSatisfy { !$0.isRunning })
         XCTAssertEqual(preferences.hotkeyChoice, .rightOption)
         XCTAssertEqual(session.settingsState.hotkeyChoice, .rightOption)
-        XCTAssertTrue(session.settingsState.shortcutError?.contains("restore") ?? false)
+        XCTAssertEqual(
+            session.settingsState.shortcutError,
+            "Syrinx can’t use Right ⌘ or Right ⌥ right now. Choose another shortcut, or quit and reopen Syrinx."
+        )
     }
 
     func testRuntimeReplacementAndRollbackFailureLeavesSessionNotStarted() async throws {
@@ -134,7 +137,10 @@ final class DictationSessionShortcutTests: XCTestCase {
         XCTAssertFalse(failedRestoration.isRunning)
         XCTAssertEqual(preferences.hotkeyChoice, .fnOrGlobe)
         XCTAssertEqual(session.settingsState.hotkeyChoice, .fnOrGlobe)
-        XCTAssertTrue(session.settingsState.shortcutError?.contains("restore") ?? false)
+        XCTAssertEqual(
+            session.settingsState.shortcutError,
+            "Syrinx can’t use Right ⌥ or fn right now. Choose another shortcut, or quit and reopen Syrinx."
+        )
 
         XCTAssertNoThrow(try session.start())
         let retried = try XCTUnwrap(factory.monitors.last)
@@ -150,14 +156,47 @@ final class DictationSessionShortcutTests: XCTestCase {
         try session.start()
         let original = try XCTUnwrap(factory.monitors.first)
         original.emit(.monitoringFailed)
-        XCTAssertEqual(menuBar.statusTitleForTesting, "shortcut unavailable")
+        XCTAssertEqual(menuBar.statusTitleForTesting, "The shortcut stopped working")
 
         XCTAssertTrue(session.setHotkeyChoice(.rightOption))
 
         XCTAssertEqual(
             menuBar.statusTitleForTesting,
-            "ready · hold \(HotkeyChoice.rightOption.displayName) to dictate"
+            "Hold \(HotkeyChoice.rightOption.displayName) to dictate"
         )
+    }
+
+    func testChoosingTheSameShortcutAgainRestoresItAfterMonitoringFailure() async throws {
+        let factory = FakeHotkeyFactory()
+        let session = makeSession(factory: factory, preferences: AppPreferences(defaults: defaults))
+
+        try await session.prepare()
+        try session.start()
+        let original = try XCTUnwrap(factory.monitors.first)
+        original.emit(.monitoringFailed)
+
+        XCTAssertTrue(session.setHotkeyChoice(.fnOrGlobe))
+
+        let replacement = try XCTUnwrap(factory.monitors.last)
+        XCTAssertFalse(replacement === original)
+        XCTAssertTrue(replacement.isRunning)
+        XCTAssertNil(session.settingsState.shortcutError)
+        XCTAssertEqual(menuBar.statusTitleForTesting, "Hold fn to dictate")
+    }
+
+    func testChoosingAnotherShortcutStartsListeningAfterNoneWorked() async throws {
+        let factory = FakeHotkeyFactory(startFailurePlan: [false, true, true, false])
+        let session = makeSession(factory: factory, preferences: AppPreferences(defaults: defaults))
+
+        try await session.prepare()
+        try session.start()
+        XCTAssertFalse(session.setHotkeyChoice(.rightOption))
+
+        XCTAssertTrue(session.setHotkeyChoice(.rightCommand))
+
+        XCTAssertTrue(try XCTUnwrap(factory.monitors.last).isRunning)
+        XCTAssertNil(session.settingsState.shortcutError)
+        XCTAssertEqual(menuBar.statusTitleForTesting, "Hold Right ⌘ to dictate")
     }
 
     func testCurrentShortcutDoesNotStartDictationWhileRecorderIsActive() async throws {
@@ -189,7 +228,7 @@ final class DictationSessionShortcutTests: XCTestCase {
 
         XCTAssertFalse(session.setHotkeyChoice(.rightOption))
 
-        XCTAssertEqual(menuBar.statusTitleForTesting, "shortcut unavailable")
+        XCTAssertEqual(menuBar.statusTitleForTesting, "The shortcut stopped working")
     }
 
     func testMonitoringFailureRemainsVisibleAfterTranscriptionAndPersistsShortcutError() async throws {
@@ -221,10 +260,10 @@ final class DictationSessionShortcutTests: XCTestCase {
         monitor.emit(.monitoringFailed)
         await fulfillment(of: [transcriptionFinished], timeout: 1)
 
-        XCTAssertEqual(menuBar.statusTitleForTesting, "shortcut unavailable")
+        XCTAssertEqual(menuBar.statusTitleForTesting, "The shortcut stopped working")
         XCTAssertEqual(
             session.settingsState.shortcutError,
-            "shortcut unavailable; restart Syrinx or re-select the hotkey"
+            "The shortcut stopped working. Choose it again, or quit and reopen Syrinx."
         )
     }
 
@@ -248,7 +287,7 @@ final class DictationSessionShortcutTests: XCTestCase {
         menuBar.setStarted(true)
         XCTAssertEqual(
             menuBar.statusTitleForTesting,
-            "ready · hold \(HotkeyChoice.rightOption.displayName) to dictate"
+            "Hold \(HotkeyChoice.rightOption.displayName) to dictate"
         )
 
         menuBar.setFailure("shortcut unavailable")
@@ -256,7 +295,7 @@ final class DictationSessionShortcutTests: XCTestCase {
         menuBar.setRecording(false)
         XCTAssertEqual(
             menuBar.statusTitleForTesting,
-            "ready · hold \(HotkeyChoice.rightOption.displayName) to dictate"
+            "Hold \(HotkeyChoice.rightOption.displayName) to dictate"
         )
     }
 

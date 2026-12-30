@@ -9,11 +9,11 @@ final class AppContractTests: XCTestCase {
         )
 
         XCTAssertFalse(state.allGranted)
-        XCTAssertEqual(state.recordingUnavailableReason, "Microphone permission required")
-        XCTAssertEqual(state.microphone.displayText, "Not allowed")
+        XCTAssertEqual(state.recordingUnavailableReason, "Microphone access is off")
+        XCTAssertEqual(state.microphone.displayText, "Off")
         XCTAssertEqual(
             state.recoveryTitle(for: .microphone),
-            "Open Microphone Settings"
+            "Open System Settings…"
         )
         XCTAssertNil(state.recoveryTitle(for: .accessibility))
     }
@@ -26,15 +26,15 @@ final class AppContractTests: XCTestCase {
 
         XCTAssertEqual(
             state.recordingUnavailableReason,
-            "Microphone and Accessibility permissions required"
+            "Microphone and Accessibility are off"
         )
         XCTAssertEqual(
             state.recoveryTitle(for: .microphone),
-            "Request Microphone Access"
+            "Allow…"
         )
         XCTAssertEqual(
             state.recoveryTitle(for: .accessibility),
-            "Open Accessibility Settings"
+            "Open System Settings…"
         )
     }
 
@@ -46,20 +46,10 @@ final class AppContractTests: XCTestCase {
         XCTAssertEqual(SyrinxAppInfo.iconFileName, "AppIcon.icns")
     }
 
-    func testFirstRunGuidanceNamesRequiredAccessAndFnSetting() {
-        let guidance = SyrinxAppInfo.firstRunGuidance
-
-        XCTAssertTrue(guidance.contains("Microphone"))
-        XCTAssertTrue(guidance.contains("Accessibility"))
-        XCTAssertTrue(guidance.contains("Fn or Globe"))
-        XCTAssertTrue(guidance.contains("Do Nothing"))
-        XCTAssertTrue(guidance.contains("stay on this Mac"))
-    }
-
     func testUsageDescriptionsMatchLocalOnlyRuntime() {
         XCTAssertTrue(SyrinxAppInfo.microphoneUsageDescription.contains("only while you hold"))
         XCTAssertTrue(SyrinxAppInfo.microphoneUsageDescription.contains("this Mac"))
-        XCTAssertTrue(SyrinxAppInfo.accessibilityUsageDescription.contains("active cursor"))
+        XCTAssertTrue(SyrinxAppInfo.accessibilityUsageDescription.contains("your shortcut"))
     }
 
     func testPermissionFlowRequestsAccessibilityBeforeSettingsCanOpen() {

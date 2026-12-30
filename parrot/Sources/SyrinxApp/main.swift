@@ -10,6 +10,7 @@ struct SyrinxApplication {
         let application = NSApplication.shared
         let delegate = SyrinxAppDelegate()
         application.delegate = delegate
+        application.mainMenu = MainMenu.make()
         application.setActivationPolicy(.accessory)
         application.run()
     }
@@ -17,33 +18,34 @@ struct SyrinxApplication {
 
 @MainActor
 final class SyrinxAppDelegate: NSObject, NSApplicationDelegate {
+    /// Set by earlier versions after their first-run message, so people who
+    /// already use Syrinx do not see setup again.
+    private static let setupCompleteKey = "Syrinx.didShowFirstRunGuidance"
+
     private var session: DictationSession?
-    private var initialStartComplete = false
+    private var setupWindow: SetupWindowController?
+
+    private var isSetupComplete: Bool {
+        get { UserDefaults.standard.bool(forKey: Self.setupCompleteKey) }
+        set { UserDefaults.standard.set(newValue, forKey: Self.setupCompleteKey) }
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         do {
-            let preferences = AppPreferences()
-            let model = try Self.requireSelectedModel(preferences: preferences)
-            let session = try DictationSession(
-                model: model,
-                preferences: preferences,
-                onPermissionRecovery: { [weak self] pane in
-                    self?.recoverPermission(pane)
-                },
-                onPermissionRecheck: { [weak self] in
-                    self?.recheckPermissions()
-                }
-            )
+            let session = try makeSession()
             self.session = session
-            session.setStatus("waiting for permissions")
-            Task {
-                await start(session: session)
+            session.updatePermissions(Permissions.currentState())
+            session.setSetupPending(!isSetupComplete)
+            Task { await prepare(session) }
+            if !isSetupComplete || !session.settingsState.permissionState.allGranted {
+                showSetup()
             }
         } catch {
-            showError(
-                title: "Syrinx could not start",
-                message: "The selected model is not available."
-            )
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = "Syrinx can’t open"
+            alert.informativeText = "This copy of Syrinx is missing its speech models. Download Syrinx again and replace this copy."
+            alert.runModal()
         }
     }
 
@@ -52,69 +54,99 @@ final class SyrinxAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
-        guard initialStartComplete else { return }
         recheckPermissions()
     }
 
-    private func start(session: DictationSession) async {
-        defer { initialStartComplete = true }
-        let accessGranted = await PermissionFlow.requestAccess()
-        let permissionState = PermissionFlow.currentState()
-        session.updatePermissions(permissionState)
-        guard accessGranted, permissionState.allGranted else {
-            return
+    private func makeSession() throws -> DictationSession {
+        let preferences = AppPreferences()
+        guard let model = ModelRegistry.preferredInProcessModel(
+            selectedID: preferences.selectedModelID
+        ) else {
+            throw AppError.selectedModelMissing
         }
+        let session = try DictationSession(
+            model: model,
+            preferences: preferences,
+            onPermissionRecovery: { [weak self] pane in
+                self?.recoverPermission(pane)
+            },
+            onPermissionRecheck: { [weak self] in
+                self?.recheckPermissions()
+            }
+        )
+        session.onSetupRequested = { [weak self] in
+            self?.showSetup()
+        }
+        session.onDictationFinished = { [weak self] outcome in
+            self?.setupWindow?.dictationFinished(outcome)
+        }
+        return session
+    }
 
-        session.setStatus("loading model")
+    /// The model loads while the user grants access, so neither waits.
+    private func prepare(_ session: DictationSession) async {
         do {
             try await session.prepare()
-            try session.start()
         } catch {
-            session.setStatus("could not start")
-            showError(
-                title: "Syrinx could not start",
-                message: "Syrinx could not load the selected model or register the selected shortcut. Check Microphone and Accessibility access, then verify the selected shortcut is available."
-            )
+            if setupWindow?.isOpen != true {
+                session.showSettings(.model)
+            }
+            return
+        }
+        recheckPermissions()
+        if session.settingsState.shortcutError != nil, setupWindow?.isOpen != true {
+            session.showSettings(.general)
         }
     }
 
     private func recoverPermission(_ pane: SyrinxPermissionPane) {
         Task {
-            await PermissionFlow.recover(pane)
+            await Permissions.recover(pane)
             recheckPermissions()
         }
     }
 
     private func recheckPermissions() {
         guard let session else { return }
-        let state = PermissionFlow.currentState()
+        let state = Permissions.currentState()
         session.updatePermissions(state)
         guard state.allGranted else { return }
-        do {
-            try session.resumeAfterPermissionRecovery()
-        } catch {
-            session.setStatus("could not resume")
-        }
+        // A shortcut failure shows in the menu and in Settings.
+        try? session.resumeAfterPermissionRecovery()
     }
 
-    private static func requireSelectedModel(
-        preferences: AppPreferences
-    ) throws -> TranscriptionModel {
-        guard let model = ModelRegistry.preferredInProcessModel(
-            selectedID: preferences.selectedModelID
-        ) else {
-            throw AppError.selectedModelMissing
-        }
-        return model
+    // MARK: Setup
+
+    private func showSetup() {
+        guard let session else { return }
+        let window = setupWindow ?? makeSetupWindow(for: session)
+        setupWindow = window
+        window.showSetup()
     }
 
-    private func showError(title: String, message: String) {
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = title
-        alert.informativeText = message
-        alert.addButton(withTitle: "OK")
-        alert.runModal()
+    private func makeSetupWindow(for session: DictationSession) -> SetupWindowController {
+        SetupWindowController(
+            state: session.settingsState,
+            system: SetupSystem(
+                fnKeyDoesNothing: { FnKeySetting.doesNothing },
+                openKeyboardSettings: { FnKeySetting.openSettings() },
+                requestAccessibility: { Permissions.requestAccessibility() },
+                recoverPermission: { [weak self] in self?.recoverPermission($0) },
+                recheckPermissions: { [weak self] in self?.recheckPermissions() }
+            ),
+            onHotkeyChoiceChanged: { [weak session] in session?.setHotkeyChoice($0) ?? false },
+            onRetryModel: { [weak session] in
+                guard let session else { return }
+                Task { await session.setModel(session.settingsState.model) }
+            },
+            onReady: { [weak self] in self?.finishSetup() }
+        )
+    }
+
+    private func finishSetup() {
+        guard !isSetupComplete else { return }
+        isSetupComplete = true
+        session?.setSetupPending(false)
     }
 }
 
@@ -123,70 +155,7 @@ private enum AppError: Error {
 }
 
 @MainActor
-private enum PermissionFlow {
-    private static let didShowGuidanceKey = "Syrinx.didShowFirstRunGuidance"
-
-    static func requestAccess() async -> Bool {
-        var accessibilityRequested = false
-        var microphoneRequested = false
-
-        if !UserDefaults.standard.bool(forKey: didShowGuidanceKey) {
-            let response = showFirstRunGuidance()
-            guard response == .alertFirstButtonReturn else {
-                return false
-            }
-            UserDefaults.standard.set(true, forKey: didShowGuidanceKey)
-        }
-
-        while true {
-            let microphoneGranted = microphoneIsGranted()
-            let accessibilityGranted = requestAccessibilityIfNeeded(prompt: false)
-            let action = SyrinxPermissionFlow.next(
-                microphoneGranted: microphoneGranted,
-                accessibilityGranted: accessibilityGranted,
-                accessibilityRequested: accessibilityRequested,
-                microphoneRequested: microphoneRequested
-            )
-
-            switch action {
-            case .requestAccessibility:
-                accessibilityRequested = true
-                _ = requestAccessibilityIfNeeded(prompt: true)
-            case .requestMicrophone:
-                microphoneRequested = true
-                _ = await requestMicrophoneIfNeeded()
-            case .showSettings:
-                let userAction = showMissingPermissions(
-                    microphoneGranted: microphoneGranted,
-                    accessibilityGranted: accessibilityGranted
-                )
-                let followUp = SyrinxPermissionFlow.next(
-                    microphoneGranted: microphoneGranted,
-                    accessibilityGranted: accessibilityGranted,
-                    accessibilityRequested: accessibilityRequested,
-                    microphoneRequested: microphoneRequested,
-                    userAction: userAction
-                )
-                switch followUp {
-                case .openSettings(let pane):
-                    guard await waitForPermissionGrant(pane: pane) else {
-                        return false
-                    }
-                case .recheck:
-                    break
-                case .cancel:
-                    return false
-                default:
-                    return false
-                }
-            case .start:
-                return true
-            case .openSettings, .recheck, .cancel:
-                return false
-            }
-        }
-    }
-
+private enum Permissions {
     static func currentState() -> SyrinxPermissionState {
         let microphone: SyrinxPermissionStatus
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
@@ -207,109 +176,28 @@ private enum PermissionFlow {
         )
     }
 
+    /// Asks once if macOS still can; otherwise opens the right System Settings page.
     static func recover(_ pane: SyrinxPermissionPane) async {
         switch pane {
         case .microphone:
             if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
-                _ = await requestMicrophoneIfNeeded()
+                _ = await AVCaptureDevice.requestAccess(for: .audio)
             } else {
-                _ = openSettings(anchor: settingsAnchor(for: .microphone))
+                openSettings(anchor: "Privacy_Microphone")
             }
         case .accessibility:
-            _ = openSettings(anchor: settingsAnchor(for: .accessibility))
+            openSettings(anchor: "Privacy_Accessibility")
         }
     }
 
-    private static func showFirstRunGuidance() -> NSApplication.ModalResponse {
-        let alert = NSAlert()
-        alert.alertStyle = .informational
-        alert.messageText = "Set up Syrinx"
-        alert.informativeText = SyrinxAppInfo.firstRunGuidance
-        alert.addButton(withTitle: "Continue")
-        alert.addButton(withTitle: "Cancel")
-        return alert.runModal()
-    }
-
-    private static func requestMicrophoneIfNeeded() async -> Bool {
-        switch AVCaptureDevice.authorizationStatus(for: .audio) {
-        case .authorized:
-            return true
-        case .notDetermined:
-            return await withCheckedContinuation { continuation in
-                AVCaptureDevice.requestAccess(for: .audio) { granted in
-                    continuation.resume(returning: granted)
-                }
-            }
-        case .denied, .restricted:
-            return false
-        @unknown default:
-            return false
-        }
-    }
-
-    private static func requestAccessibilityIfNeeded(prompt: Bool) -> Bool {
-        guard prompt else {
-            return AXIsProcessTrusted()
-        }
+    static func requestAccessibility() {
         let promptKey = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-        return AXIsProcessTrustedWithOptions([promptKey: true] as CFDictionary)
+        _ = AXIsProcessTrustedWithOptions([promptKey: true] as CFDictionary)
     }
 
-    private static func microphoneIsGranted() -> Bool {
-        AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
-    }
-
-    private static func showMissingPermissions(
-        microphoneGranted: Bool,
-        accessibilityGranted: Bool
-    ) -> SyrinxPermissionFlowUserAction {
-        let missing = [
-            microphoneGranted ? nil : "Microphone",
-            accessibilityGranted ? nil : "Accessibility",
-        ].compactMap { $0 }.joined(separator: " and ")
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = "Syrinx needs " + missing + " access"
-        alert.informativeText = "Enable Syrinx under " + missing + " in System Settings > Privacy & Security. Syrinx checks again automatically."
-        alert.addButton(withTitle: "Open System Settings")
-        alert.addButton(withTitle: "Cancel")
-        return alert.runModal() == .alertFirstButtonReturn ? .openSettings : .cancel
-    }
-
-    private static func waitForPermissionGrant(pane: SyrinxPermissionPane) async -> Bool {
-        guard openSettings(anchor: settingsAnchor(for: pane)) else {
-            return false
+    private static func openSettings(anchor: String) {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?" + anchor) {
+            NSWorkspace.shared.open(url)
         }
-        return await SyrinxPermissionGrantWaiter.waitUntilGranted {
-            switch pane {
-            case .microphone:
-                return microphoneIsGranted()
-            case .accessibility:
-                return requestAccessibilityIfNeeded(prompt: false)
-            }
-        } waitForNextCheck: {
-            do {
-                try await Task.sleep(for: .milliseconds(500))
-                return true
-            } catch {
-                return false
-            }
-        }
-    }
-
-    private static func settingsAnchor(for pane: SyrinxPermissionPane) -> String {
-        switch pane {
-        case .microphone:
-            return "Privacy_Microphone"
-        case .accessibility:
-            return "Privacy_Accessibility"
-        }
-    }
-
-    private static func openSettings(anchor: String) -> Bool {
-        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?" + anchor) else {
-            return false
-        }
-        return NSWorkspace.shared.open(url)
     }
 }

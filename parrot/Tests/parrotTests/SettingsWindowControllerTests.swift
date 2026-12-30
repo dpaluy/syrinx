@@ -21,112 +21,20 @@ final class SettingsWindowControllerTests: XCTestCase {
         super.tearDown()
     }
 
-    func testCombinedSettingsLayoutKeepsInteractiveControlsInsideContentBounds() throws {
-        let preferences = AppPreferences(defaults: defaults)
-        let state = SettingsState(model: TestModel.model, preferences: preferences)
-        let controller = SettingsWindowController(
-            state: state,
-            loginItemController: LoginItemController(service: FakeLoginItemService()),
-            onHotkeyChoiceChanged: { _ in true }
-        )
-        controller.showSettings()
-
-        let window = try XCTUnwrap(controller.window)
-        let contentView = try XCTUnwrap(window.contentView)
-        contentView.layoutSubtreeIfNeeded()
-        let controls = interactiveControls(in: contentView)
-
-        XCTAssertGreaterThanOrEqual(contentView.bounds.height, 540)
-        XCTAssertEqual(controls.count, 7)
-        for control in controls {
-            let frame = control.convert(control.bounds, to: contentView)
-            XCTAssertGreaterThan(frame.width, 0, "Expected usable width for \(control)")
-            XCTAssertGreaterThan(frame.height, 0, "Expected usable height for \(control)")
-            XCTAssertTrue(
-                contentView.bounds.contains(frame),
-                "Expected \(control) frame \(frame) inside content bounds \(contentView.bounds)"
-            )
-        }
-    }
-
-    func testSettingsLayoutGroupsRelatedControlsIntoNamedSections() throws {
+    func testSettingsGroupsControlsIntoNamedPanes() throws {
         let controller = makeController()
-        controller.showSettings()
+        let tabs = try XCTUnwrap(controller.window?.contentViewController as? NSTabViewController)
 
-        let window = try XCTUnwrap(controller.window)
-        let labels = textLabels(in: try XCTUnwrap(window.contentView)).map(\.stringValue)
-
-        for title in [
-            "Dictation behavior",
-            "Replacements",
-            "Shortcut and output",
-            "Permissions and startup",
-            "Model",
-            "About",
-        ] {
-            XCTAssertTrue(labels.contains(title), "Expected a \(title) section")
+        XCTAssertEqual(tabs.tabViewItems.map(\.label), ["General", "Text", "Model"])
+        for pane in SettingsPane.allCases {
+            controller.showSettings(pane)
+            XCTAssertEqual(tabs.selectedTabViewItemIndex, pane.rawValue)
         }
     }
 
-    func testSettingsSectionsUseLeftToRightLayoutAndAvailableWidth() throws {
-        let controller = makeController()
-        controller.showSettings()
-
-        let window = try XCTUnwrap(controller.window)
-        let contentView = try XCTUnwrap(window.contentView)
-        contentView.layoutSubtreeIfNeeded()
-        let sectionTitles = Set([
-            "Dictation behavior",
-            "Replacements",
-            "Shortcut and output",
-            "Permissions and startup",
-            "Model",
-            "About",
-        ])
-        let titleFrames = textLabels(in: contentView)
-            .filter { sectionTitles.contains($0.stringValue) }
-            .map { $0.convert($0.bounds, to: contentView) }
-        let replacementsEditor = try XCTUnwrap(
-            scrollViews(in: contentView).first { $0.documentView is NSTextView }
-        )
-        let editorFrame = replacementsEditor.convert(replacementsEditor.bounds, to: contentView)
-
-        XCTAssertEqual(titleFrames.count, sectionTitles.count)
-        for frame in titleFrames {
-            XCTAssertLessThanOrEqual(frame.minX, 40)
-        }
-        XCTAssertLessThanOrEqual(editorFrame.minX, 40)
-        XCTAssertGreaterThan(editorFrame.width, contentView.bounds.width - 80)
-    }
-
-    func testMinimumWindowSizeKeepsContentReachableThroughScrolling() throws {
-        let controller = makeController()
-        controller.showSettings()
-
-        let window = try XCTUnwrap(controller.window)
-        XCTAssertTrue(window.styleMask.contains(.resizable))
-        window.setContentSize(window.contentMinSize)
-
-        let contentView = try XCTUnwrap(window.contentView)
-        contentView.layoutSubtreeIfNeeded()
-        let scrollView = try XCTUnwrap(firstSubview(of: NSScrollView.self, in: contentView))
-        let documentView = try XCTUnwrap(scrollView.documentView)
-        documentView.layoutSubtreeIfNeeded()
-
-        XCTAssertTrue(scrollView.hasVerticalScroller)
-        XCTAssertGreaterThan(documentView.bounds.height, scrollView.contentView.bounds.height)
-        for control in interactiveControls(in: documentView) {
-            let frame = control.convert(control.bounds, to: documentView)
-            XCTAssertGreaterThan(frame.width, 0, "Expected usable width for \(control)")
-            XCTAssertGreaterThan(frame.height, 0, "Expected usable height for \(control)")
-            XCTAssertGreaterThanOrEqual(frame.minX, documentView.bounds.minX)
-            XCTAssertLessThanOrEqual(frame.maxX, documentView.bounds.maxX)
-        }
-    }
-
-    func testLongModelAndErrorTextWrapWithinTheSettingsContent() throws {
+    func testEveryPaneKeepsItsControlsInsideAWindowThatFitsASmallScreen() throws {
         let model = TranscriptionModel(
-            id: "a-model-identifier-that-is-long-enough-to-exercise-the-minimum-window-width",
+            id: "a-model-identifier-that-is-long-enough-to-exercise-the-window-width",
             displayName: "A transcription model with a long descriptive display name",
             engine: .whisperKit,
             whisperKitID: "long-model",
@@ -136,36 +44,40 @@ final class SettingsWindowControllerTests: XCTestCase {
         )
         let state = SettingsState(
             model: model,
-            selectableModels: [model],
+            selectableModels: ModelRegistry.inProcessModels + [model],
             preferences: AppPreferences(defaults: defaults),
             modelState: .failed(String(repeating: "Permission was denied. ", count: 12)),
-            loginItemOperationError: String(repeating: "Approval is required in System Settings. ", count: 8)
+            loginItemOperationError: String(repeating: "Approval is required. ", count: 8),
+            permissionState: SyrinxPermissionState(microphone: .denied, accessibility: .denied)
         )
+        state.setShortcutError(String(repeating: "Choose another shortcut. ", count: 6))
         let controller = SettingsWindowController(
             state: state,
             loginItemController: LoginItemController(service: FakeLoginItemService()),
             onHotkeyChoiceChanged: { _ in true }
         )
-        controller.showSettings()
 
-        let window = try XCTUnwrap(controller.window)
-        window.setContentSize(window.contentMinSize)
-        let contentView = try XCTUnwrap(window.contentView)
-        contentView.layoutSubtreeIfNeeded()
-        let scrollView = try XCTUnwrap(firstSubview(of: NSScrollView.self, in: contentView))
-        let documentView = try XCTUnwrap(scrollView.documentView)
-        documentView.layoutSubtreeIfNeeded()
-        let labels = textLabels(in: documentView)
-        let modelError = try XCTUnwrap(labels.first { $0.stringValue.hasPrefix("Model failed:") })
+        for pane in SettingsPane.allCases {
+            controller.showSettings(pane)
+            settle()
+            let window = try XCTUnwrap(controller.window)
+            let contentView = try XCTUnwrap(window.contentView)
+            contentView.layoutSubtreeIfNeeded()
+            let controls = interactiveControls(in: contentView)
 
-        XCTAssertEqual(modelError.lineBreakMode, .byWordWrapping)
-        XCTAssertGreaterThan(modelError.frame.height, modelError.font?.pointSize ?? 0)
-        XCTAssertLessThanOrEqual(modelError.frame.maxX, documentView.bounds.maxX)
-        let expectedModelTitle = model.displayName + " (" + model.id + ", 1620 MB)"
-        XCTAssertTrue(
-            popUpButtons(in: documentView).contains { $0.toolTip == expectedModelTitle },
-            "Expected the complete model name in a tooltip"
-        )
+            // The visible height of a 13-inch MacBook Air set to larger text.
+            XCTAssertLessThanOrEqual(window.frame.height, 610, "\(pane)")
+            XCTAssertFalse(controls.isEmpty, "\(pane)")
+            for control in controls {
+                let frame = control.convert(control.bounds, to: contentView)
+                XCTAssertGreaterThan(frame.width, 0, "Expected usable width for \(control)")
+                XCTAssertGreaterThan(frame.height, 0, "Expected usable height for \(control)")
+                XCTAssertTrue(
+                    contentView.bounds.contains(frame),
+                    "Expected \(control) frame \(frame) inside \(contentView.bounds)"
+                )
+            }
+        }
     }
 
     func testShowSettingsCentersWindowInsideActiveScreenVisibleFrame() throws {
@@ -199,49 +111,33 @@ final class SettingsWindowControllerTests: XCTestCase {
         preferences.literalReplacements = [
             LiteralReplacement(match: "hello", replacement: "hi"),
         ]
-        let state = SettingsState(model: TestModel.model, preferences: preferences)
-        let controller = SettingsWindowController(
-            state: state,
-            loginItemController: LoginItemController(service: FakeLoginItemService()),
-            onHotkeyChoiceChanged: { _ in true }
-        )
-        let window = try XCTUnwrap(controller.window)
-        let textView = try XCTUnwrap(replacementsTextView(in: window))
-        controller.showSettings()
-        XCTAssertTrue(window.makeFirstResponder(textView))
+        let controller = makeController(preferences: preferences)
+        controller.showSettings(.text)
+        settle()
+        let editor = try beginEditing(controller, row: 0, column: 1)
 
-        let draft = "hello => hi\nincomplete"
-        textView.string = draft
-        controller.textDidChange(
-            Notification(name: NSText.didChangeNotification, object: textView)
-        )
-        let selection = NSRange(location: (draft as NSString).length - 4, length: 4)
-        textView.setSelectedRange(selection)
+        type("hi there", into: editor)
+        let selection = NSRange(location: 3, length: 5)
+        editor.setSelectedRange(selection)
 
         controller.showSettings()
+        settle()
 
-        XCTAssertTrue(window.firstResponder === textView)
-        XCTAssertEqual(textView.string, draft)
-        XCTAssertEqual(textView.selectedRange(), selection)
+        XCTAssertTrue(controller.window?.firstResponder === editor)
+        XCTAssertEqual(editor.string, "hi there")
+        XCTAssertEqual(editor.selectedRange(), selection)
     }
 
-    func testSaveReplacementsButtonPersistsConfiguredRules() throws {
+    func testTypingInTheReplacementsTablePersistsConfiguredRules() throws {
         let preferences = AppPreferences(defaults: defaults)
-        let state = SettingsState(model: TestModel.model, preferences: preferences)
-        let controller = SettingsWindowController(
-            state: state,
-            loginItemController: LoginItemController(service: FakeLoginItemService()),
-            onHotkeyChoiceChanged: { _ in true }
-        )
-        let window = try XCTUnwrap(controller.window)
-        let textView = try XCTUnwrap(replacementsTextView(in: window))
-        controller.showSettings()
-        textView.string = "syrinks => Syrinx"
+        let controller = makeController(preferences: preferences)
+        controller.showSettings(.text)
+        settle()
 
-        let saveButton = try XCTUnwrap(
-            buttons(in: try XCTUnwrap(window.contentView)).first { $0.title == "Save" }
-        )
-        saveButton.sendAction(saveButton.action, to: saveButton.target)
+        controller.model.replacements.addRow()
+        settle()
+        type("syrinks", into: try beginEditing(controller, row: 0, column: 0))
+        type("Syrinx", into: try beginEditing(controller, row: 0, column: 1))
 
         XCTAssertEqual(preferences.literalReplacements, [
             LiteralReplacement(match: "syrinks", replacement: "Syrinx"),
@@ -253,29 +149,20 @@ final class SettingsWindowControllerTests: XCTestCase {
         preferences.literalReplacements = [
             LiteralReplacement(match: "hello", replacement: "hi"),
         ]
-        let state = SettingsState(model: TestModel.model, preferences: preferences)
-        let controller = SettingsWindowController(
-            state: state,
-            loginItemController: LoginItemController(service: FakeLoginItemService()),
-            onHotkeyChoiceChanged: { _ in true }
-        )
-        let window = try XCTUnwrap(controller.window)
-        let textView = try XCTUnwrap(replacementsTextView(in: window))
-        window.makeKeyAndOrderFront(nil)
-        XCTAssertTrue(window.makeFirstResponder(textView))
+        let controller = makeController(preferences: preferences)
+        controller.showSettings(.text)
+        settle()
+        let editor = try beginEditing(controller, row: 0, column: 0)
+        type("hello wor", into: editor)
+        let selection = NSRange(location: 6, length: 3)
+        editor.setSelectedRange(selection)
 
-        let draft = "hello => hi\nincomplete"
-        textView.string = draft
-        controller.textDidChange(
-            Notification(name: NSText.didChangeNotification, object: textView)
-        )
-        let selection = NSRange(location: ("hello => hi\n" as NSString).length, length: 4)
-        textView.setSelectedRange(selection)
+        controller.model.state.setHotkeyChangeAllowed(false)
+        settle()
 
-        state.setHotkeyChangeAllowed(false)
-
-        XCTAssertEqual(textView.string, draft)
-        XCTAssertEqual(textView.selectedRange(), selection)
+        XCTAssertTrue(controller.window?.firstResponder === editor)
+        XCTAssertEqual(editor.string, "hello wor")
+        XCTAssertEqual(editor.selectedRange(), selection)
     }
 
     func testShortcutButtonRecordsNextKeyChordAndUpdatesState() {
@@ -292,7 +179,7 @@ final class SettingsWindowControllerTests: XCTestCase {
         )
 
         controller.beginShortcutRecordingForTesting()
-        XCTAssertEqual(controller.shortcutButtonTitleForTesting, "Type shortcut")
+        XCTAssertEqual(controller.shortcutButtonTitleForTesting, "Press keys…")
         controller.handleShortcutKeyDownForTesting(
             keyCode: 0,
             modifierFlags: [.shift, .command],
@@ -415,6 +302,34 @@ final class SettingsWindowControllerTests: XCTestCase {
         )
     }
 
+    /// SwiftUI measures a row with a copy of its views, which must not take the button.
+    func testShortcutButtonIsInTheWindowThatShowsIt() throws {
+        let settings = makeController()
+        settings.showSettings(.general)
+        settle()
+        XCTAssertTrue(settings.model.shortcutButton.window === settings.window)
+
+        let setup = SetupWindowController(
+            state: SettingsState(model: TestModel.model, preferences: AppPreferences(defaults: defaults)),
+            system: SetupSystem(
+                fnKeyDoesNothing: { false },
+                openKeyboardSettings: {},
+                requestAccessibility: {},
+                recoverPermission: { _ in },
+                recheckPermissions: {}
+            ),
+            onHotkeyChoiceChanged: { _ in true },
+            onRetryModel: {},
+            onReady: {}
+        )
+        setup.showSetup()
+        defer { setup.close() }
+        settle()
+        setup.model.chooseAnotherKey()
+        settle()
+        XCTAssertTrue(setup.model.shortcutButton.window === setup.window)
+    }
+
     func testPermissionRowsShowCurrentStateAndInvokeRecovery() throws {
         let state = SettingsState(
             model: TestModel.model,
@@ -433,53 +348,27 @@ final class SettingsWindowControllerTests: XCTestCase {
             onPermissionRecovery: { recoveredPane = $0 },
             onPermissionRecheck: { recheckCount += 1 }
         )
-        controller.showSettings()
-        let contentView = try XCTUnwrap(controller.window?.contentView)
-        let labels = textLabels(in: contentView).map(\.stringValue)
-        let buttons = buttons(in: contentView)
+        controller.showSettings(.general)
 
-        XCTAssertTrue(labels.contains("Microphone: Not allowed"))
-        XCTAssertTrue(labels.contains("Accessibility: Allowed"))
-        let recovery = try XCTUnwrap(
-            buttons.first { $0.title == "Open Microphone Settings" }
-        )
-        recovery.performClick(nil)
+        XCTAssertEqual(state.permissionState.microphone.displayText, "Off")
+        XCTAssertEqual(state.permissionState.accessibility.displayText, "Allowed")
+        XCTAssertEqual(state.permissionState.recoveryTitle(for: .microphone), "Open System Settings…")
+        XCTAssertNil(state.permissionState.recoveryTitle(for: .accessibility))
+        controller.model.recover(.microphone)
         XCTAssertEqual(recoveredPane, .microphone)
         XCTAssertEqual(recheckCount, 1)
-        XCTAssertFalse(buttons.contains { $0.title == "Open Accessibility Settings" })
     }
 
     private func interactiveControls(in view: NSView) -> [NSView] {
         var controls: [NSView] = []
-        if !view.isHidden && (view is NSTextView || view is NSPopUpButton || view is NSButton) {
+        if !view.isHidden,
+           view is NSButton || view is NSSwitch || (view as? NSTextField)?.isEditable == true {
             controls.append(view)
         }
         for subview in view.subviews {
             controls.append(contentsOf: interactiveControls(in: subview))
         }
         return controls
-    }
-
-    private func buttons(in view: NSView) -> [NSButton] {
-        var matches: [NSButton] = []
-        if let button = view as? NSButton {
-            matches.append(button)
-        }
-        for subview in view.subviews {
-            matches.append(contentsOf: buttons(in: subview))
-        }
-        return matches
-    }
-
-    private func textLabels(in view: NSView) -> [NSTextField] {
-        var labels: [NSTextField] = []
-        if let label = view as? NSTextField, !label.isEditable {
-            labels.append(label)
-        }
-        for subview in view.subviews {
-            labels.append(contentsOf: textLabels(in: subview))
-        }
-        return labels
     }
 
     private func firstSubview<View: NSView>(of type: View.Type, in view: NSView) -> View? {
@@ -494,51 +383,39 @@ final class SettingsWindowControllerTests: XCTestCase {
         return nil
     }
 
-    private func popUpButtons(in view: NSView) -> [NSPopUpButton] {
-        var buttons: [NSPopUpButton] = []
-        if let button = view as? NSPopUpButton {
-            buttons.append(button)
-        }
-        for subview in view.subviews {
-            buttons.append(contentsOf: popUpButtons(in: subview))
-        }
-        return buttons
+    /// Lets SwiftUI and the tab view finish the changes a test just made.
+    private func settle() {
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
     }
 
-    private func scrollViews(in view: NSView) -> [NSScrollView] {
-        var scrollViews: [NSScrollView] = []
-        if let scrollView = view as? NSScrollView {
-            scrollViews.append(scrollView)
-        }
-        for subview in view.subviews {
-            scrollViews.append(contentsOf: self.scrollViews(in: subview))
-        }
-        return scrollViews
+    private func beginEditing(
+        _ controller: SettingsWindowController,
+        row: Int,
+        column: Int
+    ) throws -> NSTextView {
+        let window = try XCTUnwrap(controller.window)
+        let table = try XCTUnwrap(
+            firstSubview(of: NSTableView.self, in: try XCTUnwrap(window.contentView))
+        )
+        let cell = try XCTUnwrap(
+            table.view(atColumn: column, row: row, makeIfNecessary: true) as? ReplacementCellView
+        )
+        XCTAssertTrue(window.makeFirstResponder(cell.field))
+        return try XCTUnwrap(cell.field.currentEditor() as? NSTextView)
     }
 
-    private func replacementsTextView(in window: NSWindow) -> NSTextView? {
-        func collect(_ view: NSView) -> [NSTextView] {
-            var views: [NSTextView] = []
-            if let textView = view as? NSTextView {
-                views.append(textView)
-            }
-            for subview in view.subviews {
-                views.append(contentsOf: collect(subview))
-            }
-            return views
-        }
-
-        guard let contentView = window.contentView else { return nil }
-        let textViews = collect(contentView)
-        return textViews.count == 1 ? textViews[0] : nil
+    private func type(_ text: String, into editor: NSTextView) {
+        editor.selectAll(nil)
+        editor.insertText(text, replacementRange: editor.selectedRange())
     }
 
     private func makeController(
+        preferences: AppPreferences? = nil,
         activeScreenVisibleFrame: @escaping () -> NSRect? = {
             NSRect(x: 0, y: 0, width: 1_440, height: 900)
         }
     ) -> SettingsWindowController {
-        let preferences = AppPreferences(defaults: defaults)
+        let preferences = preferences ?? AppPreferences(defaults: defaults)
         let state = SettingsState(model: TestModel.model, preferences: preferences)
         return SettingsWindowController(
             state: state,

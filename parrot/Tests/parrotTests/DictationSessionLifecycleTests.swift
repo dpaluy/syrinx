@@ -26,7 +26,7 @@ final class DictationSessionLifecycleTests: XCTestCase {
         XCTAssertEqual(capture.startCount, 0)
         XCTAssertEqual(
             session.settingsState.recordingUnavailableReason,
-            "Microphone permission required"
+            "Microphone access is off"
         )
 
         session.updatePermissions(.granted)

@@ -108,9 +108,9 @@ public enum TextOutputMode: String, CaseIterable, Codable, Sendable {
     public var displayName: String {
         switch self {
         case .directTyping:
-            return "Direct typing"
+            return "Typing"
         case .clipboardPaste:
-            return "Clipboard paste"
+            return "Pasting"
         }
     }
 }

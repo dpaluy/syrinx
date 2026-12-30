@@ -9,6 +9,22 @@
 - Recorded the unresolved Parakeet model-card license conflict as a release
   gate. Model bytes are not included.
 
+## 1.3.0 - 2026-12-29
+
+- Added a setup window that takes you to your first dictation: the Fn key,
+  Microphone, Accessibility and the first model download.
+- Regrouped Settings into General, Text and Model, and made replacements an
+  editable table. Existing settings and replacements carry over.
+- Redrew the menu bar icon as the app icon's microphone. It shows when Syrinx is
+  recording or not ready, and the menu says what is wrong and opens the place to
+  fix it.
+- Redrew the recording pill. A live waveform means recording; a spinner means
+  transcribing.
+- Rewrote the app's wording in plain language.
+- Fixed Copy, Paste, Undo and Close Window shortcuts in Syrinx's own windows.
+- Fixed shortcut recovery: choosing a shortcut again after it stops working
+  starts it again without leaving Settings.
+
 ## 1.2.0 - 2026-12-29
 
 - Added TinyASR (English), a 34 MB speech model, to Settings. Whisper Base stays

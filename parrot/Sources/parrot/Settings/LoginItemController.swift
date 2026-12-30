@@ -99,6 +99,10 @@ public final class LoginItemController {
         return status
     }
 
+    public func openLoginItemsSettings() {
+        SMAppService.openSystemSettingsLoginItems()
+    }
+
     @discardableResult
     public func setEnabled(_ enabled: Bool) -> LoginItemStatus {
         operationError = nil
