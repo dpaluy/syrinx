@@ -324,6 +324,7 @@ private struct ImmediateTranscriber: Transcriber {
 
 private final class FakeAudioCapture: AudioCapturing {
     var onLevel: ((Float) -> Void)?
+    var onSamples: (([Float]) -> Void)?
     private let samples: [Float]
 
     init(samples: [Float]) {

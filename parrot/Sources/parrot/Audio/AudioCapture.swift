@@ -3,6 +3,9 @@ import Foundation
 
 public protocol AudioCapturing: AnyObject {
     var onLevel: ((Float) -> Void)? { get set }
+    /// Receives each chunk that `stop()` later returns, in order. Set it only
+    /// while not recording.
+    var onSamples: (([Float]) -> Void)? { get set }
     func start() throws
     func stop() -> [Float]
 }
@@ -27,6 +30,7 @@ public final class AudioCapture: AudioCapturing {
     /// Called for every audio buffer with the buffer's RMS level (0…~1).
     /// Invoked on an arbitrary thread; hop to main if you touch UI.
     public var onLevel: ((Float) -> Void)?
+    public var onSamples: (([Float]) -> Void)?
 
     /// Begin recording. Idempotent  -  calling while already recording is a no-op.
     public func start() throws {
@@ -81,6 +85,7 @@ public final class AudioCapture: AudioCapturing {
         lock.lock()
         samples.append(contentsOf: chunk)
         lock.unlock()
+        onSamples?(chunk)
 
         if let onLevel {
             onLevel(computeRMS(chunk))

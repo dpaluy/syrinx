@@ -67,6 +67,21 @@ final class TinyASRTests: XCTestCase {
 
         let silence = try await transcriber.transcribe([Float](repeating: 0, count: 16_000))
         XCTAssertEqual(silence, "")
+
+        // Push all but the last chunks, as when the key is released mid-buffer.
+        let long = try speech(
+            "The train leaves the station at seven in the morning. "
+                + "Please bring the blue folder with you. We will read it on the way.",
+            voice: "Samantha"
+        )
+        let whole = try await transcriber.transcribe(long)
+        let live = try XCTUnwrap(transcriber.startLive())
+        for start in stride(from: 0, to: long.count - 4_000, by: 1_360) {
+            live.push(Array(long[start..<start + 1_360]))
+        }
+        let streamed = try await live.finish(long)
+        XCTAssertTrue(whole.lowercased().contains("blue folder"), whole)
+        XCTAssertEqual(streamed, whole)
     }
 
     private func makeFile(_ contents: Data) throws -> (TinyASRFile, Data) {

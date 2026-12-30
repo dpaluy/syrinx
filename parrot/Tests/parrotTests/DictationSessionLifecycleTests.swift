@@ -175,6 +175,49 @@ final class DictationSessionLifecycleTests: XCTestCase {
         XCTAssertTrue(session.settingsState.hotkeyChangeAllowed)
     }
 
+    func testLiveEngineReceivesAudioWhileRecordingAndDeliversOnRelease() async throws {
+        let transcriber = LiveSessionTranscriber()
+        let output = LifecycleRecordingOutput()
+        let recording = [Float](repeating: 0.1, count: 4_800)
+        let capture = LifecycleAudioCapture(results: [recording])
+        let monitor = LifecycleHotkeyMonitor()
+        let session = makeSession(
+            transcriber: transcriber, output: output, capture: capture, monitor: monitor
+        )
+        try await session.prepare()
+        try session.start()
+
+        monitor.send(.pressed)
+        capture.onSamples?(Array(recording.prefix(1_600)))
+        XCTAssertEqual(transcriber.live.pushed.count, 1_600)
+        monitor.send(.released)
+
+        let delivered = await waitUntil { output.values == ["live text"] }
+        XCTAssertTrue(delivered)
+        XCTAssertEqual(transcriber.live.finished, recording)
+        XCTAssertFalse(transcriber.live.isCancelled)
+    }
+
+    func testCancelDuringRecordingCancelsLiveTranscription() async throws {
+        let transcriber = LiveSessionTranscriber()
+        let output = LifecycleRecordingOutput()
+        let capture = LifecycleAudioCapture(results: [[Float](repeating: 0.1, count: 4_800)])
+        let monitor = LifecycleHotkeyMonitor()
+        let session = makeSession(
+            transcriber: transcriber, output: output, capture: capture, monitor: monitor
+        )
+        try await session.prepare()
+        try session.start()
+
+        monitor.send(.pressed)
+        monitor.send(.cancel)
+
+        XCTAssertTrue(transcriber.live.isCancelled)
+        XCTAssertNil(transcriber.live.finished)
+        XCTAssertEqual(session.phase, .idle)
+        XCTAssertTrue(output.values.isEmpty)
+    }
+
     func testStopInvalidatesRecordingAndTranscriptionAndReturnsToIdle() async throws {
         let transcriber = DeferredSessionTranscriber()
         let output = LifecycleRecordingOutput()
@@ -269,6 +312,7 @@ private final class LifecycleRecordingOutput: TextOutputting {
 
 private final class LifecycleAudioCapture: AudioCapturing {
     var onLevel: ((Float) -> Void)?
+    var onSamples: (([Float]) -> Void)?
     private var results: [[Float]]
     private var isRecording = false
     private(set) var startCount = 0
@@ -348,6 +392,28 @@ private actor CountingSessionTranscriber: Transcriber {
         callCount += 1
         return text
     }
+}
+
+private final class LiveSessionTranscriber: Transcriber {
+    let modelID = LifecycleTestModel.model.id
+    let live = RecordingLiveTranscription()
+
+    func prepare() async throws {}
+    func transcribe(_ audio: [Float]) async throws -> String { "whole recording" }
+    func startLive() -> (any LiveTranscription)? { live }
+}
+
+private final class RecordingLiveTranscription: LiveTranscription, @unchecked Sendable {
+    private(set) var pushed: [Float] = []
+    private(set) var finished: [Float]?
+    private(set) var isCancelled = false
+
+    func push(_ samples: [Float]) { pushed += samples }
+    func finish(_ recording: [Float]) async throws -> String {
+        finished = recording
+        return "live text"
+    }
+    func cancel() { isCancelled = true }
 }
 
 private actor RecordingLimitGate {

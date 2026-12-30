@@ -408,6 +408,7 @@ private final class FakeHotkeyMonitor: HotkeyMonitoring {
 
 private final class FakeAudioCapture: DictationAudioCapture {
     var onLevel: ((Float) -> Void)?
+    var onSamples: (([Float]) -> Void)?
     private let samples: [Float]
     private var isRecording = false
 
