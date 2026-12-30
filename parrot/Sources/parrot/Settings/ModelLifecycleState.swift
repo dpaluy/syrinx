@@ -8,22 +8,22 @@ public enum ModelLifecycleState: Equatable, Sendable {
     case ready
     case failed(String)
 
-    public var displayText: String {
+    public func displayText(
+        modelName: String,
+        failure: ModelFailure = .download
+    ) -> String {
         switch self {
-        case .checking:
-            return "Checking for model"
+        case .checking, .downloaded, .loading:
+            return "Getting \(modelName) ready…"
         case .downloading(let progress):
-            guard let progress else { return "Downloading model" }
-            return "Downloading model (\(Self.percent(progress))%)"
-        case .downloaded:
-            return "Model downloaded"
-        case .loading:
-            return "Loading model"
+            guard let progress else { return "Downloading \(modelName)…" }
+            return "Downloading \(modelName)… \(Self.percent(progress))%"
         case .ready:
-            return "Model ready"
-        case .failed(let message):
-            let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed.isEmpty ? "Model failed" : "Model failed: \(trimmed)"
+            return "\(modelName) is ready"
+        case .failed:
+            return failure == .download
+                ? "\(modelName) didn’t download"
+                : "\(modelName) didn’t load"
         }
     }
 
@@ -32,7 +32,7 @@ public enum ModelLifecycleState: Equatable, Sendable {
         return progress
     }
 
-    private static func percent(_ value: Double) -> Int {
+    static func percent(_ value: Double) -> Int {
         Int((max(0, min(1, value)) * 100).rounded())
     }
 }
@@ -45,6 +45,7 @@ public final class SettingsState {
     public let preferences: AppPreferences
 
     public private(set) var modelState: ModelLifecycleState
+    public private(set) var modelFailure: ModelFailure = .download
     public private(set) var loginItemStatus: LoginItemStatus
     public private(set) var loginItemOperationError: String?
     public private(set) var hotkeyChoice: HotkeyChoice
@@ -88,12 +89,17 @@ public final class SettingsState {
 
     private var lastModelStateSequence: UInt64 = 0
 
-    public func setModelState(_ state: ModelLifecycleState, sequence: UInt64? = nil) {
+    public func setModelState(
+        _ state: ModelLifecycleState,
+        sequence: UInt64? = nil,
+        failure: ModelFailure = .download
+    ) {
         let nextSequence = sequence ?? lastModelStateSequence &+ 1
         guard nextSequence > lastModelStateSequence else { return }
         lastModelStateSequence = nextSequence
         guard modelState != state else { return }
         modelState = state
+        modelFailure = failure
         notifyObservers()
     }
 

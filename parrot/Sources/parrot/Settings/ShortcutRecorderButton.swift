@@ -14,6 +14,7 @@ final class ShortcutRecorderButton: NSButton {
     init() {
         super.init(frame: .zero)
         bezelStyle = .rounded
+        imageHugsTitle = true
         target = self
         action = #selector(toggleRecording)
         setShortcut(.defaultChoice)
@@ -26,16 +27,43 @@ final class ShortcutRecorderButton: NSButton {
     func setShortcut(_ shortcut: HotkeyChoice) {
         self.shortcut = shortcut
         if !isRecordingShortcut {
-            title = shortcut.displayName
+            showShortcut()
         }
     }
+
+    private func showShortcut() {
+        show(shortcut.displayName, image: shortcut == .fnOrGlobe ? Self.globeImage : nil)
+    }
+
+    private func show(_ title: String, image: NSImage? = nil) {
+        self.title = title
+        self.image = image
+        imagePosition = image == nil ? .noImage : .imageLeading
+        setAccessibilityLabel(
+            isRecordingShortcut ? "Press the key or keys to hold" : "Hold to dictate, \(title)"
+        )
+    }
+
+    /// The globe with room after it, because AppKit sets the title right beside it.
+    private static let globeImage: NSImage? = {
+        guard let globe = NSImage(systemSymbolName: "globe", accessibilityDescription: nil) else { return nil }
+        let size = NSSize(width: globe.size.width + 4, height: globe.size.height)
+        let image = NSImage(size: size, flipped: false) { _ in
+            globe.draw(in: NSRect(origin: .zero, size: globe.size))
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = "Globe"
+        return image
+    }()
 
     func beginRecording() {
         guard isEnabled else { return }
         stopEventMonitor()
         recordingState = ShortcutRecordingState()
         isRecordingShortcut = true
-        title = "Type shortcut"
+        show("Press keys…")
+        NSAccessibility.post(element: self, notification: .titleChanged)
         onRecordingChanged?(true)
         eventMonitor = NSEvent.addLocalMonitorForEvents(
             matching: [.keyDown, .flagsChanged]
@@ -106,13 +134,13 @@ final class ShortcutRecorderButton: NSButton {
     private func apply(_ result: ShortcutRecordingResult) {
         switch result {
         case .waiting(let display):
-            title = display
+            show(display)
         case .cancelled:
             cancelRecording()
         case .recorded(let choice):
             finishRecording()
             guard onShortcutRecorded?(choice) == true else {
-                title = shortcut.displayName
+                showShortcut()
                 return
             }
             setShortcut(choice)
@@ -124,7 +152,7 @@ final class ShortcutRecorderButton: NSButton {
     func cancelRecording() {
         guard isRecordingShortcut else { return }
         finishRecording()
-        title = shortcut.displayName
+        showShortcut()
     }
 
     private func finishRecording() {

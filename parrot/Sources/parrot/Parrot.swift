@@ -109,7 +109,7 @@ struct Run: ParsableCommand {
                 case .monitoringFailed:
                     FileHandle.standardError.write(Data("hotkey tap recovery failed\n".utf8))
                     MainActor.assumeIsolated {
-                        menuBar.setFailure("shortcut unavailable")
+                        menuBar.setFailure("The shortcut stopped working")
                     }
                 case .pressed:
                     do {
@@ -179,6 +179,8 @@ struct Run: ParsableCommand {
             FileHandle.standardError.write(Data("run `parrot setup` to configure permissions.\n".utf8))
             throw ExitCode(1)
         }
+
+        MainActor.assumeIsolated { menuBar.setStarted(true) }
 
         let sigint = DispatchSource.makeSignalSource(signal: SIGINT, queue: .main)
         sigint.setEventHandler {

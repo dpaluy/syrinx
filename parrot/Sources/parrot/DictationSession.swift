@@ -10,6 +10,14 @@ internal protocol DictationAudioCapture: AudioCapturing {
 
 extension AudioCapture: DictationAudioCapture {}
 
+/// How one hold of the shortcut ended. A cancelled dictation reports nothing.
+public enum DictationOutcome: Equatable, Sendable {
+    case inserted
+    case heardNothing
+    case microphoneFailed
+    case transcriptionFailed
+}
+
 @MainActor
 public final class DictationSession {
     enum Phase: Equatable {
@@ -51,12 +59,15 @@ public final class DictationSession {
     private let onPermissionRecovery: (SyrinxPermissionPane) -> Void
     private let onPermissionRecheck: () -> Void
     public let settingsState: SettingsState
+    public var onDictationFinished: ((DictationOutcome) -> Void)?
+    public var onSetupRequested: (() -> Void)?
     private var started = false
     private var prepared = false
     private var workingHotkeyChoice: HotkeyChoice
     private var recordingLimitTask: Task<Void, Never>?
     private var transcriptionTask: Task<Void, Never>?
     private var modelChangeInProgress = false
+    private var shortcutMonitoringFailed = false
     private(set) var phase: Phase = .idle
     private(set) var sessionToken: UInt64 = 0
     private(set) var lastDictation: String?
@@ -91,9 +102,13 @@ public final class DictationSession {
         )
         let modelStateRelay = ModelStateRelay()
         let stateHandler: @Sendable (ModelLifecycleState) -> Void = { state in
-            let sequence = modelStateRelay.nextSequence()
+            let update = modelStateRelay.record(state)
             Task { @MainActor in
-                settingsState.setModelState(state, sequence: sequence)
+                settingsState.setModelState(
+                    state,
+                    sequence: update.sequence,
+                    failure: update.failure
+                )
             }
         }
         let transcriber = try Self.makeTranscriber(
@@ -129,13 +144,7 @@ public final class DictationSession {
         capture.onLevel = { [weak overlay] level in
             overlay?.pushLevel(level)
         }
-        menuBar.bind(to: settingsState)
-        menuBar.setSettingsAction { [weak self] in
-            self?.showSettings()
-        }
-        menuBar.setCopyLastDictationAction { [weak self] in
-            _ = self?.copyLastDictation()
-        }
+        connectMenuBar()
     }
 
     /// Dependency-injected initializer for runtime tests. It does not touch
@@ -167,9 +176,13 @@ public final class DictationSession {
         )
         let modelStateRelay = ModelStateRelay()
         let stateHandler: @Sendable (ModelLifecycleState) -> Void = { state in
-            let sequence = modelStateRelay.nextSequence()
+            let update = modelStateRelay.record(state)
             Task { @MainActor in
-                settingsState.setModelState(state, sequence: sequence)
+                settingsState.setModelState(
+                    state,
+                    sequence: update.sequence,
+                    failure: update.failure
+                )
             }
         }
         self.model = model
@@ -197,12 +210,23 @@ public final class DictationSession {
         capture.onLevel = { [weak overlay] level in
             overlay?.pushLevel(level)
         }
+        connectMenuBar()
+    }
+
+    private func connectMenuBar() {
         menuBar.bind(to: settingsState)
         menuBar.setSettingsAction { [weak self] in
             self?.showSettings()
         }
         menuBar.setCopyLastDictationAction { [weak self] in
             _ = self?.copyLastDictation()
+        }
+        menuBar.setDestinationAction { [weak self] destination in
+            switch destination {
+            case .setup: self?.onSetupRequested?()
+            case .settings(let pane): self?.showSettings(pane)
+            case .permission(let pane): self?.onPermissionRecovery(pane)
+            }
         }
     }
 
@@ -262,15 +286,7 @@ public final class DictationSession {
 
     private func startIfNeeded() throws {
         guard !started else { return }
-        do {
-            try start()
-        } catch {
-            if settingsState.shortcutError == nil {
-                settingsState.setShortcutError("Could not start listening")
-            }
-            menuBar.setStatus("could not start")
-            throw error
-        }
+        try start()
     }
 
     private func prepareCurrentModel() async throws {
@@ -293,21 +309,21 @@ public final class DictationSession {
         }
     }
 
-    public func setStatus(_ status: String) {
-        menuBar.setStatus(status)
+    /// Offers to finish setup from the menu while it is incomplete.
+    public func setSetupPending(_ pending: Bool) {
+        menuBar.setSetupPending(pending)
     }
 
-    public func showSettings() {
-        settingsWindow.showSettings()
+    public func showSettings(_ pane: SettingsPane? = nil) {
+        settingsWindow.showSettings(pane)
     }
 
     public func updatePermissions(_ state: SyrinxPermissionState) {
         settingsState.setPermissionState(state)
-        guard let reason = state.recordingUnavailableReason else { return }
+        guard !state.allGranted else { return }
         if started || phase != .idle {
             stop()
         }
-        menuBar.setStatus(reason)
     }
 
     public func resumeAfterPermissionRecovery() throws {
@@ -347,7 +363,9 @@ public final class DictationSession {
                 preferences.hotkeyChoice = fallbackChoice
                 settingsState.setHotkeyChoice(fallbackChoice)
                 settingsState.setShortcutError(
-                    "Could not activate \(selectedChoice.displayName); using \(fallbackChoice.displayName)"
+                    selectedChoice == fallbackChoice
+                        ? nil
+                        : Self.shortcutMessage(refused: selectedChoice, kept: fallbackChoice)
                 )
                 markStarted(using: fallbackChoice)
             } catch {
@@ -357,7 +375,7 @@ public final class DictationSession {
                 preferences.hotkeyChoice = fallbackChoice
                 settingsState.setHotkeyChoice(fallbackChoice)
                 settingsState.setShortcutError(
-                    "Could not activate \(selectedChoice.displayName); could not restore \(fallbackChoice.displayName)"
+                    Self.shortcutMessage(refused: selectedChoice, alsoRefused: fallbackChoice)
                 )
                 menuBar.setHotkeyChoice(fallbackChoice)
                 menuBar.setModelState(settingsState.modelState)
@@ -390,7 +408,7 @@ public final class DictationSession {
     public func setHotkeyChoice(_ choice: HotkeyChoice) -> Bool {
         guard settingsState.hotkeyChangeAllowed else { return false }
         let previous = started ? workingHotkeyChoice : preferences.hotkeyChoice
-        guard choice != previous else { return true }
+        guard choice != previous || shortcutMonitoringFailed else { return true }
 
         guard started else {
             monitor.stop()
@@ -399,7 +417,11 @@ public final class DictationSession {
             settingsState.setHotkeyChoice(choice)
             settingsState.setShortcutError(nil)
             menuBar.setHotkeyChoice(choice)
-            return true
+            // Choosing another shortcut is how the user recovers when none worked.
+            if prepared, settingsState.permissionState.allGranted {
+                try? startIfNeeded()
+            }
+            return settingsState.shortcutError == nil
         }
 
         monitor.stop()
@@ -424,7 +446,11 @@ public final class DictationSession {
                 preferences.hotkeyChoice = previous
                 workingHotkeyChoice = previous
                 settingsState.setHotkeyChoice(previous)
-                settingsState.setShortcutError("Could not activate \(choice.displayName)")
+                settingsState.setShortcutError(
+                    choice == previous
+                        ? nil
+                        : Self.shortcutMessage(refused: choice, kept: previous)
+                )
             } catch {
                 restored.stop()
                 monitor = restored
@@ -433,16 +459,13 @@ public final class DictationSession {
                 workingHotkeyChoice = previous
                 settingsState.setHotkeyChoice(previous)
                 settingsState.setShortcutError(
-                    "Could not activate \(choice.displayName); could not restore \(previous.displayName)"
+                    Self.shortcutMessage(refused: choice, alsoRefused: previous)
                 )
                 menuBar.setHotkeyChoice(previous)
                 menuBar.setModelState(settingsState.modelState)
                 menuBar.setStarted(false)
             }
-            if started {
-                menuBar.setStatus("shortcut failed · \(choice.displayName)")
-            }
-            return false
+            return started && choice == previous
         }
     }
 
@@ -450,6 +473,18 @@ public final class DictationSession {
         try monitor.start { [weak self] event in
             self?.handle(event)
         }
+        shortcutMonitoringFailed = false
+    }
+
+    private static func shortcutMessage(refused: HotkeyChoice, kept: HotkeyChoice) -> String {
+        "macOS wouldn’t let Syrinx use \(refused.displayName), so the shortcut is still \(kept.displayName). Try a different one."
+    }
+
+    private static func shortcutMessage(refused: HotkeyChoice, alsoRefused: HotkeyChoice) -> String {
+        let names = refused == alsoRefused
+            ? refused.displayName
+            : "\(refused.displayName) or \(alsoRefused.displayName)"
+        return "Syrinx can’t use \(names) right now. Choose another shortcut, or quit and reopen Syrinx."
     }
 
     private func markStarted(using choice: HotkeyChoice) {
@@ -461,15 +496,22 @@ public final class DictationSession {
     }
 
     private func publishModelState(_ state: ModelLifecycleState) {
-        let sequence = modelStateRelay.nextSequence()
-        settingsState.setModelState(state, sequence: sequence)
+        let update = modelStateRelay.record(state)
+        settingsState.setModelState(
+            state,
+            sequence: update.sequence,
+            failure: update.failure
+        )
     }
 
     private func handle(_ event: HotkeyMonitor.Event) {
         switch event {
         case .monitoringFailed:
-            menuBar.setFailure("shortcut unavailable")
-            settingsState.setShortcutError("shortcut unavailable; restart Syrinx or re-select the hotkey")
+            shortcutMonitoringFailed = true
+            menuBar.setFailure("The shortcut stopped working")
+            settingsState.setShortcutError(
+                "The shortcut stopped working. Choose it again, or quit and reopen Syrinx."
+            )
         case .pressed:
             guard !settingsState.shortcutRecordingActive else { return }
             beginRecording()
@@ -507,8 +549,9 @@ public final class DictationSession {
                 finishRecording(token: token)
             }
         } catch {
-            menuBar.setStatus("microphone unavailable")
+            menuBar.setDictationProblem(.microphoneFailed)
             setPhase(.idle)
+            onDictationFinished?(.microphoneFailed)
         }
     }
 
@@ -519,6 +562,7 @@ public final class DictationSession {
         let samples = capture.stop()
         guard UtteranceAcceptancePolicy.accepts(sampleCount: samples.count) else {
             resetActiveSessionUI()
+            onDictationFinished?(.heardNothing)
             return
         }
 
@@ -534,20 +578,23 @@ public final class DictationSession {
                       phase == .transcribing
                 else { return }
                 setPhase(.outputting)
-                deliver(text)
+                let inserted = deliver(text)
                 finishTranscription(token: token)
+                onDictationFinished?(inserted ? .inserted : .heardNothing)
             } catch {
                 guard let self,
                       sessionToken == token,
                       phase == .transcribing
                 else { return }
-                menuBar.setStatus("transcription failed")
+                menuBar.setDictationProblem(.transcriptionFailed)
                 finishTranscription(token: token)
+                onDictationFinished?(.transcriptionFailed)
             }
         }
     }
 
-    private func deliver(_ text: String) {
+    /// Returns false when the recording held no words.
+    private func deliver(_ text: String) -> Bool {
         let transcript = TextOutputPolicy.sanitize(text)
         guard !transcript.isEmpty,
               let output = TextOutputPolicy.output(
@@ -555,10 +602,11 @@ public final class DictationSession {
                   literalReplacements: preferences.literalReplacements,
                   spokenPunctuationEnabled: preferences.spokenPunctuationEnabled
               )
-        else { return }
+        else { return false }
         lastDictation = transcript
         menuBar.setLastDictationAvailable(true)
         textOutput.output(output)
+        return true
     }
 
     private func finishTranscription(token: UInt64) {

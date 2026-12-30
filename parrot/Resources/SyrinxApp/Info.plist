@@ -17,7 +17,7 @@
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.2.0</string>
+    <string>1.3.0</string>
     <key>CFBundleVersion</key>
     <string>1</string>
     <key>LSMinimumSystemVersion</key>
@@ -25,10 +25,10 @@
     <key>LSUIElement</key>
     <true/>
     <key>NSAccessibilityUsageDescription</key>
-    <string>Syrinx uses Accessibility to detect the Fn or Globe key and insert your local transcript at the active cursor.</string>
+    <string>Syrinx uses Accessibility to detect your shortcut and type your words.</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSMicrophoneUsageDescription</key>
-    <string>Syrinx records audio only while you hold the Fn or Globe key to transcribe it on this Mac.</string>
+    <string>Syrinx records only while you hold your shortcut. Your voice stays on this Mac.</string>
 </dict>
 </plist>

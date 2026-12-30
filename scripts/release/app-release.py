@@ -46,8 +46,8 @@ TAG_RE = re.compile(r"^v[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$")
 COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
 MAX_TOOL_OUTPUT = 2 * 1024 * 1024
 USAGE_DESCRIPTIONS = {
-    "NSMicrophoneUsageDescription": "Syrinx records audio only while you hold the Fn or Globe key to transcribe it on this Mac.",
-    "NSAccessibilityUsageDescription": "Syrinx uses Accessibility to detect the Fn or Globe key and insert your local transcript at the active cursor.",
+    "NSMicrophoneUsageDescription": "Syrinx records only while you hold your shortcut. Your voice stays on this Mac.",
+    "NSAccessibilityUsageDescription": "Syrinx uses Accessibility to detect your shortcut and type your words.",
 }
 
 
@@ -593,9 +593,14 @@ def build(args: argparse.Namespace) -> None:
     output.mkdir(parents=True, exist_ok=True)
     if args.swift_build:
         run_tool([str(args.repo_root.resolve() / "scripts" / "build-tinyasr.sh")])
+        # SwiftPM records the deployment target as the SDK version, and macOS then
+        # draws the app with the controls of that older system.
+        sdk_version = run_tool(["xcrun", "--sdk", "macosx", "--show-sdk-version"]).strip()
         run_tool([
             "swift", "build", "--package-path", "parrot",
             "--configuration", "release", "--product", EXECUTABLE, "--arch", "arm64",
+            "-Xlinker", "-platform_version", "-Xlinker", "macos",
+            "-Xlinker", MINIMUM_MACOS, "-Xlinker", sdk_version,
         ], cwd=args.repo_root)
         binary = Path(run_tool([
             "swift", "build", "--package-path", "parrot",

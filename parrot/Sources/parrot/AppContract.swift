@@ -10,14 +10,12 @@ public enum SyrinxAppInfo {
     public static let hotkeySetting = "Do Nothing"
 
     public static let microphoneUsageDescription =
-        "Syrinx records audio only while you hold the Fn or Globe key to transcribe it on this Mac."
+        "Syrinx records only while you hold your shortcut. Your voice stays on this Mac."
     public static let accessibilityUsageDescription =
-        "Syrinx uses Accessibility to detect the Fn or Globe key and insert your local transcript at the active cursor."
-    public static let firstRunGuidance =
-        "Set the Fn or Globe key to Do Nothing in System Settings > Keyboard. Syrinx then needs Microphone and Accessibility access. Audio and transcription stay on this Mac."
+        "Syrinx uses Accessibility to detect your shortcut and type your words."
 }
 
-public enum SyrinxPermissionPane: Equatable {
+public enum SyrinxPermissionPane: Equatable, Sendable {
     case microphone
     case accessibility
 }
@@ -32,13 +30,11 @@ public enum SyrinxPermissionStatus: Equatable, Sendable {
     public var displayText: String {
         switch self {
         case .unknown:
-            return "Checking"
-        case .notDetermined:
-            return "Not requested"
-        case .denied:
-            return "Not allowed"
+            return "Checking…"
+        case .notDetermined, .denied:
+            return "Off"
         case .restricted:
-            return "Restricted"
+            return "Blocked"
         case .granted:
             return "Allowed"
         }
@@ -77,11 +73,11 @@ public struct SyrinxPermissionState: Equatable, Sendable {
         case (false, false):
             return nil
         case (true, false):
-            return "Microphone permission required"
+            return "Microphone access is off"
         case (false, true):
-            return "Accessibility permission required"
+            return "Accessibility access is off"
         case (true, true):
-            return "Microphone and Accessibility permissions required"
+            return "Microphone and Accessibility are off"
         }
     }
 
@@ -98,14 +94,9 @@ public struct SyrinxPermissionState: Equatable, Sendable {
         let status = status(for: pane)
         guard status != .granted, status != .unknown else { return nil }
         if pane == .microphone, status == .notDetermined {
-            return "Request Microphone Access"
+            return "Allow…"
         }
-        switch pane {
-        case .microphone:
-            return "Open Microphone Settings"
-        case .accessibility:
-            return "Open Accessibility Settings"
-        }
+        return "Open System Settings…"
     }
 }
 

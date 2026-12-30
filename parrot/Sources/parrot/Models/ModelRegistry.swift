@@ -9,7 +9,7 @@ public enum ModelRegistry {
     public static let shared: [TranscriptionModel] = [
         TranscriptionModel(
             id: "whisper-base.en",
-            displayName: "Whisper Base (English)",
+            displayName: "Whisper Base",
             engine: .whisperKit,
             whisperKitID: "openai_whisper-base.en",
             sizeMB: 145,
@@ -27,7 +27,7 @@ public enum ModelRegistry {
         ),
         TranscriptionModel(
             id: "whisper-small.en",
-            displayName: "Whisper Small (English)",
+            displayName: "Whisper Small",
             engine: .whisperKit,
             whisperKitID: "openai_whisper-small.en",
             sizeMB: 488,
@@ -36,7 +36,7 @@ public enum ModelRegistry {
         ),
         TranscriptionModel(
             id: "tinyasr-en",
-            displayName: "TinyASR (English)",
+            displayName: "TinyASR",
             engine: .tinyASR,
             whisperKitID: nil,
             sizeMB: 34,

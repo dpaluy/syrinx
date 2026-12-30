@@ -9,7 +9,7 @@ The end-user executable is the `syrinx` target, packaged as `Syrinx.app`.
 ```text
 Syrinx.app
    |
-   +--> first-run permission guidance
+   +--> SetupWindowController (first run)
    |
    +--> HotkeyMonitor --> AudioCapture --> Transcriber ----------> TextOutputting
    |                         |                    |                      |
@@ -20,8 +20,10 @@ Syrinx.app
    +--> local UserDefaults and speech model files
 ```
 
-1. The app explains Microphone and Accessibility access and asks the user to
-   set Fn or Globe to Do Nothing.
+1. On first run, `SetupWindowController` walks the user through the Fn or Globe
+   key, Microphone, Accessibility and the first model download, then a practice
+   dictation. The model downloads while the user grants access. It opens again
+   at launch while a permission is missing.
 2. `HotkeyMonitor` observes Fn press and release after Accessibility access is
    granted.
 3. `AudioCapture` records 16 kHz mono samples only while Fn is held.
@@ -70,7 +72,9 @@ Sources/parrot/
   Input/             Fn monitor and cursor text injection
   Models/            Speech model registry and TinyASR file pins
   Transcription/     In-process WhisperKit and TinyASR paths, dev adapters
-  UI/                Overlay and menu bar state
+  Settings/          Settings window, preferences and model state
+  FirstRun/          Setup window
+  UI/                Overlay, menu bar state and the signature waveform
   AppContract.swift  Product identity and permission copy
   DictationSession.swift
 Sources/SyrinxApp/   App entry point and permission flow

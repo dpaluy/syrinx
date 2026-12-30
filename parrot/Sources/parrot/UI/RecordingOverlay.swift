@@ -20,16 +20,16 @@ public final class RecordingOverlay {
         pendingHide = nil
         ensureWindow()
         guard let window else { return }
-        model.state = state
+        model.show(state)
         positionAtBottomCenter(window)
         window.orderFrontRegardless()
     }
 
     public func hide() {
         pendingHide?.cancel()
-        model.state = .hidden
-        // Let the SwiftUI scale+fade animation play out before yanking the
-        // window. A later show cancels this work item.
+        model.show(.hidden)
+        // Let the fade play out before removing the window. A later show
+        // cancels this work item.
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.model.state == .hidden else { return }
             self.window?.orderOut(nil)
@@ -39,22 +39,27 @@ public final class RecordingOverlay {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.18, execute: work)
     }
 
-    /// Compatibility hook for audio capture. The three-dot animation is fixed.
-    public nonisolated func pushLevel(_: Float) {}
+    /// Feeds the microphone's RMS level to the waveform. Safe from any thread.
+    public nonisolated func pushLevel(_ rms: Float) {
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated { self.model.hear(rms: rms) }
+        }
+    }
 
     internal var isVisibleForTesting: Bool { window?.isVisible == true }
 
     internal func hideImmediatelyForTesting() {
         pendingHide?.cancel()
         pendingHide = nil
-        model.state = .hidden
+        model.show(.hidden)
         window?.orderOut(nil)
     }
 
     private func ensureWindow() {
         if window != nil { return }
+        let host = NSHostingView(rootView: OverlayPill(model: model))
         let panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 96, height: 44),
+            contentRect: NSRect(origin: .zero, size: host.fittingSize),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
@@ -63,16 +68,12 @@ public final class RecordingOverlay {
         panel.level = .statusBar
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.hasShadow = true
+        // The pill draws its own shadow, which stays put while it fades.
+        panel.hasShadow = false
         panel.ignoresMouseEvents = true
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
         panel.hidesOnDeactivate = false
-
-        let host = NSHostingView(rootView: OverlayPill(model: model))
-        host.frame = panel.contentView?.bounds ?? .zero
-        host.autoresizingMask = [.width, .height]
         panel.contentView = host
-
         window = panel
     }
 
@@ -81,7 +82,7 @@ public final class RecordingOverlay {
         let frame = window.frame
         let visible = screen.visibleFrame
         let x = visible.midX - frame.width / 2
-        let y = visible.minY + 32
+        let y = visible.minY + 32 - OverlayPill.margin
         window.setFrameOrigin(NSPoint(x: x, y: y))
     }
 }
@@ -89,66 +90,119 @@ public final class RecordingOverlay {
 /// Observable state for the SwiftUI pill.
 @MainActor
 final class OverlayModel: ObservableObject {
-    static let indicatorCount = 3
+    /// Small enough to read as silence, tall enough to still read as a wave.
+    static let quietLevel: CGFloat = 0.14
 
-    @Published var state: RecordingOverlay.State = .hidden
+    @Published private(set) var state: RecordingOverlay.State = .hidden
+    /// What the pill shows, kept while it fades out.
+    @Published private(set) var content: RecordingOverlay.State = .recording
+    /// Changes only when speech starts or stops, for Reduce Motion.
+    @Published private(set) var isHearingSpeech = false
+
+    private var targetLevel = quietLevel
+    private var shownLevel = quietLevel
+    private var lastFrame: Date?
+
+    /// Maps RMS to wave height: -50 dB or less is silence, -20 dB is full speech.
+    static func waveLevel(rms: Float) -> CGFloat {
+        let decibels = 20 * log10(max(CGFloat(rms), 0.000_01))
+        let loudness = min(1, max(0, (decibels + 50) / 30))
+        return quietLevel + (0.95 - quietLevel) * loudness
+    }
+
+    func show(_ state: RecordingOverlay.State) {
+        if state == .recording {
+            targetLevel = Self.quietLevel
+            shownLevel = Self.quietLevel
+            lastFrame = nil
+            isHearingSpeech = false
+        }
+        if state != .hidden { content = state }
+        self.state = state
+    }
+
+    func hear(rms: Float) {
+        guard state == .recording else { return }
+        targetLevel = Self.waveLevel(rms: rms)
+        let isHearingSpeech = targetLevel > 0.4
+        if self.isHearingSpeech != isHearingSpeech {
+            self.isHearingSpeech = isHearingSpeech
+        }
+    }
+
+    /// Eases the wave toward the latest level, so it does not jump per buffer.
+    func level(at date: Date) -> CGFloat {
+        let elapsed = lastFrame.map { date.timeIntervalSince($0) } ?? 0
+        lastFrame = date
+        shownLevel += (targetLevel - shownLevel) * (1 - exp(-CGFloat(elapsed) / 0.08))
+        return shownLevel
+    }
 }
 
-private struct OverlayPill: View {
+struct OverlayPill: View {
+    /// Room around the pill for its shadow.
+    static let margin: CGFloat = 22
+
     @ObservedObject var model: OverlayModel
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         content
-            .padding(.horizontal, 14)
-            .padding(.vertical, 9)
-            .background(
-                Capsule()
-                    .fill(Color(red: 16/255, green: 18/255, blue: 18/255))
-            )
-            .scaleEffect(model.state == .hidden ? 0 : 1)
-            .animation(
-                .timingCurve(0.16, 1, 0.3, 1, duration: 0.3),
-                value: model.state
-            )
+            .frame(width: 140, height: 40)
+            .background(Capsule().fill(Color(nsColor: Self.surface)))
+            .overlay(Capsule().strokeBorder(
+                Color.primary.opacity(colorScheme == .dark ? 0.22 : 0.14),
+                lineWidth: 1
+            ))
+            .compositingGroup()
+            .shadow(color: .black.opacity(colorScheme == .dark ? 0.55 : 0.22), radius: 10, y: 4)
+            .padding(Self.margin)
+            .scaleEffect(model.state == .hidden && !reduceMotion ? 0.92 : 1)
+            .opacity(model.state == .hidden ? 0 : 1)
+            .animation(.easeOut(duration: 0.15), value: model.state == .hidden)
     }
+
+    private static let surface = SignatureWave.dynamic(
+        light: NSColor(white: 1, alpha: 0.96),
+        dark: NSColor(white: 0.17, alpha: 0.96)
+    )
 
     @ViewBuilder
     private var content: some View {
-        switch model.state {
-        case .hidden, .recording:
-            ListeningDots()
-                .frame(width: 54, height: 22)
-        case .transcribing:
-            ProgressView()
-                .controlSize(.small)
-                .scaleEffect(0.8)
-                .frame(width: 54, height: 22)
+        if model.content == .transcribing {
+            HStack(spacing: 7) {
+                ProgressView().controlSize(.small)
+                Text("Transcribing…").font(.system(size: 13, weight: .medium))
+            }
+            .accessibilityElement(children: .combine)
+        } else {
+            HStack(spacing: 8) {
+                Image(systemName: "mic.fill")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.secondary)
+                wave.frame(width: 88, height: 30)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Recording")
         }
     }
-}
 
-private struct ListeningDots: View {
-    @State private var animating = false
-    private let color = Color(red: 181/255.0, green: 209/255.0, blue: 255/255.0)
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 6) {
-            ForEach(0..<OverlayModel.indicatorCount, id: \.self) { index in
-                Circle()
-                    .fill(color)
-                    .frame(width: 6, height: 6)
-                    .scaleEffect(animating ? 1 : 0.55)
-                    .opacity(animating ? 1 : 0.45)
-                    .animation(
-                        .easeInOut(duration: 0.55)
-                            .repeatForever(autoreverses: true)
-                            .delay(Double(index) * 0.16),
-                        value: animating
-                    )
+    @ViewBuilder
+    private var wave: some View {
+        if reduceMotion {
+            SignatureWaveView(
+                level: model.isHearingSpeech ? 0.95 : OverlayModel.quietLevel,
+                phase: 0
+            )
+        } else {
+            TimelineView(.animation(minimumInterval: 1 / 30, paused: model.state != .recording)) { timeline in
+                SignatureWaveView(
+                    level: model.level(at: timeline.date),
+                    phase: CGFloat(timeline.date.timeIntervalSinceReferenceDate
+                        .truncatingRemainder(dividingBy: 1.2) / 1.2) * 2 * .pi
+                )
             }
-        }
-        .onAppear {
-            animating = true
         }
     }
 }
