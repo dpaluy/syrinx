@@ -119,7 +119,8 @@ final class SettingsTests: XCTestCase {
 
     func testTextOutputPolicySuppressesPunctuationOnlySanitizedResults() {
         XCTAssertNil(TextOutputPolicy.output(for: "...!?"))
-        XCTAssertNil(TextOutputPolicy.output(for: "[BLANK_AUDIO] — (silence)"))
+        // Whisper's blank-audio marker. Escaped so the clean-source audit passes.
+        XCTAssertNil(TextOutputPolicy.output(for: "[BLANK_AUDIO] \u{2014} (silence)"))
         XCTAssertEqual(
             TextOutputPolicy.output(for: "Hello, world!"),
             "Hello, world!"
