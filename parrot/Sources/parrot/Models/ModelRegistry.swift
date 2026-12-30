@@ -35,6 +35,24 @@ public enum ModelRegistry {
             recommended: false
         ),
         TranscriptionModel(
+            id: "tinyasr-en-es-it-pt",
+            displayName: "TinyASR (English, Spanish, Italian, Portuguese)",
+            engine: .tinyASR,
+            whisperKitID: nil,
+            sizeMB: 38,
+            languages: ["en", "es", "it", "pt"],
+            recommended: false
+        ),
+        TranscriptionModel(
+            id: "tinyasr-en-ru-uk",
+            displayName: "TinyASR (English, Russian, Ukrainian)",
+            engine: .tinyASR,
+            whisperKitID: nil,
+            sizeMB: 39,
+            languages: ["en", "ru", "uk"],
+            recommended: false
+        ),
+        TranscriptionModel(
             id: "parakeet-tdt-0.6b-v3",
             displayName: "Parakeet TDT 0.6B v3 (local service)",
             engine: .parakeet,
@@ -46,8 +64,8 @@ public enum ModelRegistry {
     ]
 
     /// Models that the shipping app can load fully in process.
-    public static let inProcessWhisperKitModels: [TranscriptionModel] = shared.filter {
-        $0.engine == .whisperKit && $0.whisperKitID != nil
+    public static let inProcessModels: [TranscriptionModel] = shared.filter {
+        $0.engine != .parakeet
     }
 
     public static func find(_ id: String) -> TranscriptionModel? {
@@ -62,10 +80,10 @@ public enum ModelRegistry {
     /// development models. An absent or invalid choice keeps recommended behavior.
     public static func preferredInProcessModel(selectedID: String?) -> TranscriptionModel? {
         if let selectedID,
-           let selected = inProcessWhisperKitModels.first(where: { $0.id == selectedID }) {
+           let selected = inProcessModels.first(where: { $0.id == selectedID }) {
             return selected
         }
-        return inProcessWhisperKitModels.first(where: { $0.recommended })
-            ?? inProcessWhisperKitModels.first
+        return inProcessModels.first(where: { $0.recommended })
+            ?? inProcessModels.first
     }
 }

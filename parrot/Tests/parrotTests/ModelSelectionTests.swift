@@ -14,12 +14,18 @@ final class ModelSelectionTests: XCTestCase {
         XCTAssertEqual(ModelRegistry.recommended()?.id, "whisper-base.en")
     }
 
-    func testShippingModelsContainOnlyInProcessWhisperKitChoices() {
-        XCTAssertFalse(ModelRegistry.inProcessWhisperKitModels.isEmpty)
-        XCTAssertTrue(ModelRegistry.inProcessWhisperKitModels.allSatisfy {
-            $0.engine == .whisperKit && $0.whisperKitID != nil
+    func testShippingModelsContainOnlyInProcessChoices() {
+        XCTAssertFalse(ModelRegistry.inProcessModels.isEmpty)
+        XCTAssertTrue(ModelRegistry.inProcessModels.allSatisfy {
+            $0.engine == .tinyASR
+                ? TinyASRPack.find(modelID: $0.id) != nil
+                : $0.engine == .whisperKit && $0.whisperKitID != nil
         })
-        XCTAssertFalse(ModelRegistry.inProcessWhisperKitModels.contains {
+        XCTAssertEqual(
+            ModelRegistry.inProcessModels.filter { $0.engine == .tinyASR }.map(\.id),
+            TinyASRPack.all.map(\.modelID)
+        )
+        XCTAssertFalse(ModelRegistry.inProcessModels.contains {
             $0.id == "parakeet-tdt-0.6b-v3"
         })
     }
@@ -29,6 +35,10 @@ final class ModelSelectionTests: XCTestCase {
         XCTAssertEqual(
             ModelRegistry.preferredInProcessModel(selectedID: "whisper-small.en")?.id,
             "whisper-small.en"
+        )
+        XCTAssertEqual(
+            ModelRegistry.preferredInProcessModel(selectedID: "tinyasr-en-es-it-pt")?.id,
+            "tinyasr-en-es-it-pt"
         )
         XCTAssertEqual(
             ModelRegistry.preferredInProcessModel(selectedID: "parakeet-tdt-0.6b-v3")?.id,

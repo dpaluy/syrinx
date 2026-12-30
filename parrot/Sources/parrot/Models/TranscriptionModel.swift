@@ -3,6 +3,7 @@ import Foundation
 public enum Engine: String, Codable, Sendable {
     case whisperKit
     case parakeet
+    case tinyASR
 }
 
 public struct TranscriptionModel: Codable, Sendable {

@@ -235,7 +235,7 @@ struct Models: ParsableCommand {
                 print("unknown model: \(id)")
                 throw ExitCode(1)
             }
-            guard m.engine == .whisperKit else {
+            guard m.engine != .parakeet else {
                 print("Parakeet model files are managed by the upstream local service; Parrot does not download them.")
                 print("For the native Syrinx service:")
                 print("syrinx models install --activate")
@@ -246,7 +246,7 @@ struct Models: ParsableCommand {
                 throw ExitCode(64)
             }
 
-            let t = WhisperKitTranscriber(model: m)
+            let t = try TranscriberFactory.make(model: m)
 
             let sem = DispatchSemaphore(value: 0)
             var capturedError: Error?

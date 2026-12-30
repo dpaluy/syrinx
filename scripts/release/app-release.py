@@ -305,6 +305,14 @@ def make_app(args: argparse.Namespace, binary: Path, destination: Path, workspac
     if not icon_source.is_file():
         fail("Syrinx app icon is not a regular file")
     shutil.copyfile(icon_source, resources / APP_ICON_FILE)
+    shutil.copyfile(
+        require_path(args.repo_root / "THIRD_PARTY_NOTICES.md", "third-party notices"),
+        resources / "THIRD_PARTY_NOTICES.md",
+    )
+    shutil.copytree(
+        require_path(args.repo_root / "LICENSES", "license directory"),
+        resources / "LICENSES",
+    )
     with (args.repo_root / INFO_PLIST_SOURCE).open("rb") as handle:
         info = plistlib.load(handle)
     info["CFBundleShortVersionString"] = args.version
@@ -380,7 +388,7 @@ def write_metadata(args: argparse.Namespace, destination: Path, signed: bool) ->
         "signed": signed,
         "notarized": signed,
         "localTranscription": True,
-        "transcriptionEngine": "WhisperKit in-process",
+        "transcriptionEngine": "WhisperKit or TinyASR in-process",
         "requiredPermissions": ["Microphone", "Accessibility"],
         "fnKeySetting": "Do Nothing",
         "prohibitedPermissions": sorted(PROHIBITED_USAGE_KEYS),
@@ -584,6 +592,7 @@ def build(args: argparse.Namespace) -> None:
         fail("release output directory must be new and empty")
     output.mkdir(parents=True, exist_ok=True)
     if args.swift_build:
+        run_tool([str(args.repo_root.resolve() / "scripts" / "build-tinyasr.sh")])
         run_tool([
             "swift", "build", "--package-path", "parrot",
             "--configuration", "release", "--product", EXECUTABLE, "--arch", "arm64",

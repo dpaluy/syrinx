@@ -14,9 +14,12 @@ let package = Package(
         .package(url: "https://github.com/argmaxinc/WhisperKit.git", exact: "0.18.0"),
     ],
     targets: [
+        // Built from vendor/tinyasr by scripts/build-tinyasr.sh.
+        .binaryTarget(name: "CTinyASR", path: "Frameworks/CTinyASR.xcframework"),
         .target(
             name: "SyrinxClient",
             dependencies: [
+                "CTinyASR",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
                 .product(name: "WhisperKit", package: "WhisperKit"),
             ],

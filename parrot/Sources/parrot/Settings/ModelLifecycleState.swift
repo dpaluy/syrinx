@@ -62,7 +62,7 @@ public final class SettingsState {
 
     public init(
         model: TranscriptionModel,
-        selectableModels: [TranscriptionModel] = ModelRegistry.inProcessWhisperKitModels,
+        selectableModels: [TranscriptionModel] = ModelRegistry.inProcessModels,
         appVersion: String = AppVersion.current(),
         preferences: AppPreferences = AppPreferences(),
         modelState: ModelLifecycleState = .checking,
