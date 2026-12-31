@@ -24,6 +24,9 @@ Syrinx.app
    key, Microphone, Accessibility and the first model download, then a practice
    dictation. The model downloads while the user grants access. It opens again
    at launch while a permission is missing.
+   For Accessibility, `AccessibilityGuide` follows the System Settings window
+   with a panel that holds a draggable Syrinx, after `tccutil` removes the entry
+   of an earlier build.
 2. `HotkeyMonitor` observes Fn press and release after Accessibility access is
    granted.
 3. `AudioCapture` records 16 kHz mono samples only while Fn is held.

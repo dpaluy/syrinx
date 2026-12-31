@@ -6,6 +6,7 @@ import SwiftUI
 public final class SetupWindowController: NSWindowController {
     let model: SetupModel
     private let onReady: () -> Void
+    private let accessibilityGuide = AccessibilityGuide()
     private var recheckTask: Task<Void, Never>?
 
     public init(
@@ -43,6 +44,7 @@ public final class SetupWindowController: NSWindowController {
         window.setContentSize(SetupView.size)
         window.standardWindowButton(.zoomButton)?.isEnabled = false
         window.center()
+        model.onGuideAccessibility = { [weak self] in self?.startGuide() }
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(windowWillClose(_:)),
@@ -59,15 +61,31 @@ public final class SetupWindowController: NSWindowController {
         NotificationCenter.default.removeObserver(self)
     }
 
-    public var isOpen: Bool { window?.isVisible == true || window?.isMiniaturized == true }
+    public var isOpen: Bool {
+        window?.isVisible == true || window?.isMiniaturized == true || accessibilityGuide.isActive
+    }
 
     public func showSetup() {
         if !isOpen { model.startOver() }
+        accessibilityGuide.stop()
         model.recheck()
         NSApp.activate(ignoringOtherApps: true)
         window?.deminiaturize(nil)
         window?.makeKeyAndOrderFront(nil)
         startRechecking()
+    }
+
+    /// Opens the Accessibility list and shows what to do there.
+    public func guideAccessibility() {
+        showSetup()
+        model.perform(.accessibility)
+    }
+
+    private func startGuide() {
+        accessibilityGuide.start(
+            onAttach: { [weak self] in self?.window?.orderOut(nil) },
+            onLeave: { [weak self] in self?.showSetup() }
+        )
     }
 
     public func dictationFinished(_ outcome: DictationOutcome) {
@@ -83,6 +101,10 @@ public final class SetupWindowController: NSWindowController {
                 let step = self.model.nextStep
                 self.model.recheck()
                 if self.model.isReady { self.onReady() }
+                if self.accessibilityGuide.isActive {
+                    if self.model.stepState(.accessibility) == .done { self.showSetup() }
+                    continue
+                }
                 // System Settings is usually in front when a step completes.
                 if self.model.page == .checklist, self.model.nextStep != step {
                     self.window?.orderFrontRegardless()
@@ -94,6 +116,7 @@ public final class SetupWindowController: NSWindowController {
     @objc private func windowWillClose(_ notification: Notification) {
         recheckTask?.cancel()
         recheckTask = nil
+        accessibilityGuide.stop()
         model.shortcutButton.cancelRecording()
         if model.isReady { onReady() }
     }

@@ -7,23 +7,23 @@ public struct SetupSystem {
     /// Whether "Press 🌐 key to" is set to Do Nothing.
     public var fnKeyDoesNothing: () -> Bool
     public var openKeyboardSettings: () -> Void
-    /// Shows the macOS prompt that adds Syrinx to the Accessibility list.
-    public var requestAccessibility: () -> Void
+    /// Opens the Accessibility list without the entry of an earlier version.
+    public var openAccessibilityList: () -> Void
     /// Asks for the microphone, or opens System Settings if macOS won't ask again.
-    public var recoverPermission: (SyrinxPermissionPane) -> Void
+    public var requestMicrophone: () -> Void
     public var recheckPermissions: () -> Void
 
     public init(
         fnKeyDoesNothing: @escaping () -> Bool,
         openKeyboardSettings: @escaping () -> Void,
-        requestAccessibility: @escaping () -> Void,
-        recoverPermission: @escaping (SyrinxPermissionPane) -> Void,
+        openAccessibilityList: @escaping () -> Void,
+        requestMicrophone: @escaping () -> Void,
         recheckPermissions: @escaping () -> Void
     ) {
         self.fnKeyDoesNothing = fnKeyDoesNothing
         self.openKeyboardSettings = openKeyboardSettings
-        self.requestAccessibility = requestAccessibility
-        self.recoverPermission = recoverPermission
+        self.openAccessibilityList = openAccessibilityList
+        self.requestMicrophone = requestMicrophone
         self.recheckPermissions = recheckPermissions
     }
 }
@@ -73,12 +73,13 @@ final class SetupModel: ObservableObject {
     @Published private(set) var page: Page = .checklist
     @Published private(set) var isChoosingAnotherKey = false
     @Published private(set) var fnKeyDoesNothing: Bool
-    @Published private(set) var askedForAccessibility = false
     /// The text in the practice box.
     @Published var practiceText = "" {
         didSet { finishTrialIfTextArrived() }
     }
 
+    /// Shows the panel that helps in System Settings.
+    var onGuideAccessibility: () -> Void = {}
     let state: SettingsState
     let shortcutButton = ShortcutRecorderButton()
     private let system: SetupSystem
@@ -134,7 +135,7 @@ final class SetupModel: ObservableObject {
             }
         case .accessibility:
             if state.permissionState.accessibility == .granted { return .done }
-            return .todo(button: askedForAccessibility ? "Open System Settings…" : "Allow…")
+            return .todo(button: "Allow…")
         case .model:
             switch state.modelState {
             case .ready: return .done
@@ -175,14 +176,10 @@ final class SetupModel: ObservableObject {
                 system.openKeyboardSettings()
             }
         case .microphone:
-            system.recoverPermission(.microphone)
+            system.requestMicrophone()
         case .accessibility:
-            if askedForAccessibility {
-                system.recoverPermission(.accessibility)
-            } else {
-                askedForAccessibility = true
-                system.requestAccessibility()
-            }
+            onGuideAccessibility()
+            system.openAccessibilityList()
         case .model:
             onRetryModel()
         }

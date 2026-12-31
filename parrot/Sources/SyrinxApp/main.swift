@@ -100,9 +100,14 @@ final class SyrinxAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func recoverPermission(_ pane: SyrinxPermissionPane) {
-        Task {
-            await Permissions.recover(pane)
-            recheckPermissions()
+        switch pane {
+        case .microphone:
+            Task {
+                await Permissions.recoverMicrophone()
+                recheckPermissions()
+            }
+        case .accessibility:
+            preparedSetupWindow()?.guideAccessibility()
         }
     }
 
@@ -118,10 +123,14 @@ final class SyrinxAppDelegate: NSObject, NSApplicationDelegate {
     // MARK: Setup
 
     private func showSetup() {
-        guard let session else { return }
+        preparedSetupWindow()?.showSetup()
+    }
+
+    private func preparedSetupWindow() -> SetupWindowController? {
+        guard let session else { return nil }
         let window = setupWindow ?? makeSetupWindow(for: session)
         setupWindow = window
-        window.showSetup()
+        return window
     }
 
     private func makeSetupWindow(for session: DictationSession) -> SetupWindowController {
@@ -130,8 +139,8 @@ final class SyrinxAppDelegate: NSObject, NSApplicationDelegate {
             system: SetupSystem(
                 fnKeyDoesNothing: { FnKeySetting.doesNothing },
                 openKeyboardSettings: { FnKeySetting.openSettings() },
-                requestAccessibility: { Permissions.requestAccessibility() },
-                recoverPermission: { [weak self] in self?.recoverPermission($0) },
+                openAccessibilityList: { Task { await Permissions.openAccessibilityList() } },
+                requestMicrophone: { [weak self] in self?.recoverPermission(.microphone) },
                 recheckPermissions: { [weak self] in self?.recheckPermissions() }
             ),
             onHotkeyChoiceChanged: { [weak session] in session?.setHotkeyChoice($0) ?? false },
@@ -177,22 +186,27 @@ private enum Permissions {
     }
 
     /// Asks once if macOS still can; otherwise opens the right System Settings page.
-    static func recover(_ pane: SyrinxPermissionPane) async {
-        switch pane {
-        case .microphone:
-            if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
-                _ = await AVCaptureDevice.requestAccess(for: .audio)
-            } else {
-                openSettings(anchor: "Privacy_Microphone")
-            }
-        case .accessibility:
-            openSettings(anchor: "Privacy_Accessibility")
+    static func recoverMicrophone() async {
+        if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
+            _ = await AVCaptureDevice.requestAccess(for: .audio)
+        } else {
+            openSettings(anchor: "Privacy_Microphone")
         }
     }
 
-    static func requestAccessibility() {
-        let promptKey = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-        _ = AXIsProcessTrustedWithOptions([promptKey: true] as CFDictionary)
+    /// macOS ties an entry to one build of an ad-hoc signed app. After an update
+    /// the old entry still looks switched on but does nothing, so it goes first.
+    static func openAccessibilityList() async {
+        if !AXIsProcessTrusted(), let bundleID = Bundle.main.bundleIdentifier {
+            await withCheckedContinuation { continuation in
+                let reset = Process()
+                reset.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+                reset.arguments = ["reset", "Accessibility", bundleID]
+                reset.terminationHandler = { _ in continuation.resume() }
+                do { try reset.run() } catch { continuation.resume() }
+            }
+        }
+        openSettings(anchor: "Privacy_Accessibility")
     }
 
     private static func openSettings(anchor: String) {

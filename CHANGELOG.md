@@ -9,6 +9,14 @@
 - Recorded the unresolved Parakeet model-card license conflict as a release
   gate. Model bytes are not included.
 
+## 1.4.0 - 2026-12-30
+
+- Setup now guides you through Accessibility access: a panel on the System
+  Settings window lets you drag Syrinx into the list, and setup returns when
+  access is on.
+- Fixed Accessibility access that looked switched on but stopped working after
+  an update. **Allow…** removes the old entry first.
+
 ## 1.3.2 - 2026-12-30
 
 - TinyASR now transcribes while you speak, so long dictations appear sooner
