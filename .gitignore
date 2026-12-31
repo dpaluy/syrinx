@@ -8,4 +8,5 @@ dist/
 parrot/Frameworks/
 !vendor/
 vendor/tinyasr/target/
+docs/handoffs/
 
