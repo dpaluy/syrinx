@@ -29,7 +29,7 @@ public final class SetupWindowController: NSWindowController {
             backing: .buffered,
             defer: false
         )
-        window.title = "Set Up Syrinx"
+        window.title = "Set up Syrinx"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.isMovableByWindowBackground = true

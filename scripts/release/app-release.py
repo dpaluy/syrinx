@@ -27,6 +27,7 @@ MINIMUM_MACOS = "14.0"
 INFO_PLIST_SOURCE = Path("parrot/Resources/SyrinxApp/Info.plist")
 APP_ICON_FILE = "AppIcon.icns"
 APP_ICON_SOURCE = Path("parrot/Resources/SyrinxApp") / APP_ICON_FILE
+APP_ASSETS_SOURCE = Path("parrot/Resources/SyrinxApp/Assets.xcassets")
 APP_ENTITLEMENTS_SOURCE = Path("parrot/Resources/SyrinxApp/Syrinx.entitlements")
 OUTPUT_NAMES = (
     "{product}-{version}.zip",
@@ -253,6 +254,7 @@ def validate_app_bundle(app: Path) -> Dict[str, Any]:
     require_path(icon, "app icon")
     if not icon.is_file():
         fail("app icon is not a regular file")
+    require_path(resources / "Assets.car", "app accent color")
     try:
         with plist_path.open("rb") as handle:
             info = plistlib.load(handle)
@@ -291,6 +293,15 @@ def copy_runtime(binary: Path, frameworks: Path) -> None:
         ])
 
 
+def compile_assets(source: Path, resources: Path, workspace: Path) -> None:
+    run_tool([
+        "xcrun", "actool", str(source), "--compile", str(resources),
+        "--platform", "macosx", "--minimum-deployment-target", MINIMUM_MACOS,
+        "--accent-color", "AccentColor",
+        "--output-partial-info-plist", str(workspace / "assets-info.plist"),
+    ])
+
+
 def make_app(args: argparse.Namespace, binary: Path, destination: Path, workspace: Path) -> Path:
     app = workspace / APP_NAME
     contents = app / "Contents"
@@ -306,6 +317,9 @@ def make_app(args: argparse.Namespace, binary: Path, destination: Path, workspac
     if not icon_source.is_file():
         fail("Syrinx app icon is not a regular file")
     shutil.copyfile(icon_source, resources / APP_ICON_FILE)
+    compile_assets(
+        require_path(args.repo_root / APP_ASSETS_SOURCE, "Syrinx asset catalog"), resources, workspace
+    )
     shutil.copyfile(
         require_path(args.repo_root / "THIRD_PARTY_NOTICES.md", "third-party notices"),
         resources / "THIRD_PARTY_NOTICES.md",

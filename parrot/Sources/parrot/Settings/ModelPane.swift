@@ -18,7 +18,7 @@ struct ModelPane: View {
             } footer: {
                 if model.isModelBusy {
                     Text("You can’t dictate or switch models until this finishes.")
-                        .font(.subheadline)
+                        .font(.callout)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -50,7 +50,7 @@ struct ModelPane: View {
                     ) { model.select(choice) }
                     if let summary = choice.summary {
                         Text(summary)
-                            .font(.subheadline)
+                            .font(.callout)
                             .foregroundStyle(secondary)
                             .padding(.leading, 22)
                             .accessibilityHidden(true)
@@ -73,7 +73,7 @@ struct ModelPane: View {
                 ProgressView(value: min(1, max(0, fraction))).controlSize(.small)
                     .accessibilityLabel("Downloading \(choice.displayName)")
                 Text("Downloading \(ModelLifecycleState.percent(fraction))%")
-                    .font(.subheadline)
+                    .font(.callout)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
@@ -87,7 +87,7 @@ struct ModelPane: View {
                 text: state.modelFailure == .download
                     ? "Couldn’t download \(choice.displayName). Check your internet connection and try again, or choose another model."
                     : "Couldn’t load \(choice.displayName). Try again, or choose another model.",
-                buttonTitle: "Try Again"
+                buttonTitle: "Try again"
             ) { model.select(choice) }
         }
     }
@@ -95,7 +95,7 @@ struct ModelPane: View {
     private func waiting(_ text: String) -> some View {
         HStack(spacing: 6) {
             ProgressView().controlSize(.mini)
-            Text(text).font(.subheadline).foregroundStyle(.secondary)
+            Text(text).font(.callout).foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)
     }

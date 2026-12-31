@@ -85,7 +85,7 @@ final class SetupModelTests: XCTestCase {
         ))
         XCTAssertEqual(model.stepState(.model), .problem(
             "The download stopped. Check your internet connection.",
-            button: "Try Again"
+            button: "Try again"
         ))
         model.perform(.model)
         XCTAssertEqual(calls, ["retry"])

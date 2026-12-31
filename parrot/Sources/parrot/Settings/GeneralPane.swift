@@ -19,6 +19,7 @@ struct GeneralPane: View {
                 LabeledContent("Version", value: state.appVersion)
                 LabeledContent("Powered by MajesticLabs") {
                     Link("majesticlabs.dev", destination: URL(string: "https://majesticlabs.dev")!)
+                        .foregroundStyle(Color(nsColor: MajesticTokens.Color.accent))
                 }
             }
         }

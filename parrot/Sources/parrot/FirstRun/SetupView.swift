@@ -32,7 +32,7 @@ private struct SetupHeader: View {
                 .frame(width: 76, height: 76)
                 .accessibilityHidden(true)
             Text(title)
-                .font(.system(size: 22, weight: .bold))
+                .font(.system(size: MajesticTokens.Text.titleLarge.size, weight: .bold))
                 .accessibilityAddTraits(.isHeader)
             text
                 .multilineTextAlignment(.center)
@@ -50,7 +50,7 @@ private struct SetupFooter<Actions: View>: View {
     var body: some View {
         HStack {
             Label("Your voice never leaves this Mac.", systemImage: "lock.fill")
-                .font(.subheadline)
+                .font(.callout)
                 .foregroundStyle(.secondary)
             Spacer()
             actions.controlSize(.large)
@@ -67,7 +67,7 @@ private struct SetupChecklist: View {
     var body: some View {
         VStack(spacing: 0) {
             SetupHeader(
-                title: "Set Up Syrinx",
+                title: "Set up Syrinx",
                 text: Text("Hold a key, talk, and let go. Your words appear wherever you’re typing.")
                     .foregroundColor(.secondary)
             )
@@ -77,7 +77,6 @@ private struct SetupChecklist: View {
                     model: model,
                     step: .microphone,
                     symbol: "mic.fill",
-                    color: .orange,
                     title: Text("Microphone"),
                     detail: Text("Syrinx listens only while you hold the key.")
                 )
@@ -85,7 +84,6 @@ private struct SetupChecklist: View {
                     model: model,
                     step: .accessibility,
                     symbol: "accessibility",
-                    color: .blue,
                     title: Text("Accessibility"),
                     detail: Text("Lets Syrinx detect the key and type your words.")
                 )
@@ -93,7 +91,6 @@ private struct SetupChecklist: View {
                     model: model,
                     step: .model,
                     symbol: "arrow.down",
-                    color: .indigo,
                     title: Text("Speech model"),
                     detail: modelDetail
                 )
@@ -117,7 +114,6 @@ private struct SetupChecklist: View {
                 model: model,
                 step: .key,
                 symbol: "globe",
-                color: .gray,
                 title: Text("\(globe) fn key"),
                 detail: model.fnKeyDoesNothing
                     ? Text("Set to “Do Nothing”, so macOS leaves it to Syrinx.")
@@ -130,7 +126,6 @@ private struct SetupChecklist: View {
                 model: model,
                 step: .key,
                 symbol: "keyboard",
-                color: .gray,
                 title: Text("Dictation key"),
                 detail: model.isChoosingAnotherKey
                     ? Text("Press the key or keys you want to hold, then let go.")
@@ -157,7 +152,6 @@ private struct SetupRow: View {
     @ObservedObject var model: SetupModel
     var step: SetupStep
     var symbol: String
-    var color: Color
     var title: Text
     var detail: Text
     var link: String?
@@ -174,7 +168,8 @@ private struct SetupRow: View {
                 if let link, showsLink {
                     Button(link, action: linkAction)
                         .buttonStyle(.link)
-                        .font(.subheadline)
+                        .font(.callout)
+                        .foregroundStyle(Color(nsColor: MajesticTokens.Color.accent))
                 }
                 if case .working(let progress) = state {
                     working(progress)
@@ -193,13 +188,13 @@ private struct SetupRow: View {
     }
 
     private var tile: some View {
-        RoundedRectangle(cornerRadius: 7, style: .continuous)
-            .fill(color.gradient)
-            .frame(width: 28, height: 28)
+        RoundedRectangle(cornerRadius: MajesticTokens.Radius.control, style: .continuous)
+            .fill(Color(nsColor: MajesticTokens.Color.tint))
+            .frame(width: MajesticTokens.Size.tile, height: MajesticTokens.Size.tile)
             .overlay {
                 Image(systemName: symbol)
                     .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color(nsColor: MajesticTokens.Color.accent))
             }
             .accessibilityHidden(true)
     }
@@ -214,15 +209,15 @@ private struct SetupRow: View {
         if case .problem(let text, _) = state {
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Color(nsColor: MajesticTokens.Color.warning))
                     .accessibilityLabel("Problem")
                 Text(text)
             }
-            .font(.subheadline)
+            .font(.callout)
             .fixedSize(horizontal: false, vertical: true)
         } else {
             detail
-                .font(.subheadline)
+                .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -234,16 +229,16 @@ private struct SetupRow: View {
                 ProgressView(value: min(1, max(0, progress))).controlSize(.small)
                     .accessibilityLabel("Downloading")
                 Text("\(ModelLifecycleState.percent(progress))%")
-                    .font(.subheadline)
+                    .font(.callout)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
             } else {
                 ProgressView().controlSize(.mini)
-                Text("Getting ready…").font(.subheadline).foregroundStyle(.secondary)
+                Text("Getting ready…").font(.callout).foregroundStyle(.secondary)
             }
         }
-        .frame(height: 14)
+        .frame(height: 16)
     }
 
     /// Names the step too, because two rows can have the same button.
@@ -258,7 +253,7 @@ private struct SetupRow: View {
         case .done:
             Image(systemName: "checkmark.circle.fill")
                 .font(.system(size: 17))
-                .foregroundStyle(.green)
+                .foregroundStyle(Color(nsColor: MajesticTokens.Color.success))
                 .accessibilityLabel("Done")
         case .todo(let button), .problem(_, let button):
             if model.nextStep == step {
@@ -285,7 +280,7 @@ private struct SetupTrial: View {
         VStack(spacing: 0) {
             if trial == .worked {
                 SetupHeader(
-                    title: "You’re Ready to Dictate",
+                    title: "You’re ready to dictate",
                     text: (
                         Text("It works the same way in any app. Look for ")
                             + Text(Image(nsImage: MicrophoneGlyph.image(recording: false, side: 16)))
@@ -295,11 +290,11 @@ private struct SetupTrial: View {
                     ).foregroundColor(.secondary)
                 )
             } else {
-                SetupHeader(title: "Try It", text: Text("Hold \(key), say a sentence, then let go."))
+                SetupHeader(title: "Try it", text: Text("Hold \(key), say a sentence, then let go."))
             }
             VStack(alignment: .leading, spacing: 8) {
                 PracticeField(text: $model.practiceText)
-                hint.font(.subheadline).frame(height: 18)
+                hint.font(.callout).frame(height: 18)
             }
             .padding(20)
             SetupFooter {

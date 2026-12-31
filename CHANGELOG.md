@@ -9,6 +9,12 @@
 - Recorded the unresolved Parakeet model-card license conflict as a release
   gate. Model bytes are not included.
 
+## 1.6.0 - 2026-12-31
+
+- Syrinx now uses the Majestic colors: plum buttons, links and setup icons. If
+  you chose your own accent color in System Settings, standard controls keep it.
+- Detail text in Settings and setup is slightly larger.
+
 ## 1.5.0 - 2026-12-30
 
 - Added a Playground tab to Settings, where you can try dictation and see the

@@ -147,7 +147,7 @@ struct AccessibilityGuideView: View {
                 HStack(spacing: 10) {
                     Image(systemName: "arrowshape.up.fill")
                         .font(.system(size: 24))
-                        .foregroundStyle(.blue)
+                        .foregroundStyle(Color(nsColor: MajesticTokens.Color.accent))
                         .offset(y: isRaised ? -3 : 2)
                         .accessibilityHidden(true)
                     Text("Drag **Syrinx** into the list above")
@@ -161,7 +161,7 @@ struct AccessibilityGuideView: View {
         }
         .padding(.horizontal, 16)
         .frame(width: AccessibilityGuide.size.width, height: AccessibilityGuide.size.height)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: MajesticTokens.Radius.panel, style: .continuous))
         .onAppear {
             guard !reduceMotion else { return }
             withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) {

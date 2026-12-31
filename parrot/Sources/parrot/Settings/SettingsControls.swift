@@ -10,7 +10,7 @@ struct SettingLabel: View {
             Text(title)
             if let detail {
                 Text(detail)
-                    .font(.subheadline)
+                    .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -27,10 +27,10 @@ struct ProblemRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
+                .foregroundStyle(Color(nsColor: MajesticTokens.Color.warning))
                 .accessibilityLabel("Problem")
             Text(text)
-                .font(.subheadline)
+                .font(.callout)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
             if let buttonTitle {
@@ -46,11 +46,11 @@ struct StatusLabel: View {
     var color: Color
 
     static func good(_ text: String) -> StatusLabel {
-        StatusLabel(text: text, symbol: "checkmark.circle.fill", color: .green)
+        StatusLabel(text: text, symbol: "checkmark.circle.fill", color: Color(nsColor: MajesticTokens.Color.success))
     }
 
     static func problem(_ text: String) -> StatusLabel {
-        StatusLabel(text: text, symbol: "exclamationmark.triangle.fill", color: .orange)
+        StatusLabel(text: text, symbol: "exclamationmark.triangle.fill", color: Color(nsColor: MajesticTokens.Color.warning))
     }
 
     var body: some View {
