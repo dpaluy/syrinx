@@ -41,10 +41,9 @@ final class SetupModelTests: XCTestCase {
 
         model.perform(.microphone)
         state.setPermissionState(.init(microphone: .granted, accessibility: .denied))
+        model.onGuideAccessibility = { [unowned self] in calls.append("guide") }
         model.perform(.accessibility)
-        XCTAssertEqual(model.stepState(.accessibility), .todo(button: "Open System Settings…"))
-        model.perform(.accessibility)
-        XCTAssertEqual(calls, ["keyboard", "microphone", "prompt", "accessibility"])
+        XCTAssertEqual(calls, ["keyboard", "microphone", "guide", "accessibility list"])
 
         state.setPermissionState(.granted)
         model.continueToTrial()
@@ -109,16 +108,23 @@ final class SetupModelTests: XCTestCase {
         XCTAssertEqual(model.stepState(.key), .todo(button: "Open Keyboard Settings…"))
     }
 
+    func testGuideSitsInsideTheBottomRightOfTheSettingsWindow() {
+        let frame = AccessibilityGuide.frame(
+            onWindow: CGRect(x: 100, y: 50, width: 740, height: 625),
+            primaryScreenHeight: 982
+        )
+        XCTAssertEqual(frame.maxX, 830)
+        XCTAssertEqual(frame.minY, 317)
+    }
+
     private func makeModel() -> SetupModel {
         SetupModel(
             state: state,
             system: SetupSystem(
                 fnKeyDoesNothing: { [unowned self] in fnKeyDoesNothing },
                 openKeyboardSettings: { [unowned self] in calls.append("keyboard") },
-                requestAccessibility: { [unowned self] in calls.append("prompt") },
-                recoverPermission: { [unowned self] pane in
-                    calls.append(pane == .microphone ? "microphone" : "accessibility")
-                },
+                openAccessibilityList: { [unowned self] in calls.append("accessibility list") },
+                requestMicrophone: { [unowned self] in calls.append("microphone") },
                 recheckPermissions: {}
             ),
             onHotkeyChoiceChanged: { [unowned self] choice in

@@ -314,8 +314,8 @@ final class SettingsWindowControllerTests: XCTestCase {
             system: SetupSystem(
                 fnKeyDoesNothing: { false },
                 openKeyboardSettings: {},
-                requestAccessibility: {},
-                recoverPermission: { _ in },
+                openAccessibilityList: {},
+                requestMicrophone: {},
                 recheckPermissions: {}
             ),
             onHotkeyChoiceChanged: { _ in true },

@@ -87,7 +87,7 @@ private struct SetupChecklist: View {
                     symbol: "accessibility",
                     color: .blue,
                     title: Text("Accessibility"),
-                    detail: accessibilityDetail
+                    detail: Text("Lets Syrinx detect the key and type your words.")
                 )
                 SetupRow(
                     model: model,
@@ -142,12 +142,6 @@ private struct SetupChecklist: View {
     }
 
     private var globe: Image { Image(systemName: "globe") }
-
-    private var accessibilityDetail: Text {
-        model.askedForAccessibility && model.stepState(.accessibility) != .done
-            ? Text("Turn on Syrinx in the list, then come back here.")
-            : Text("Lets Syrinx detect the key and type your words.")
-    }
 
     private var modelDetail: Text {
         switch model.state.modelState {
