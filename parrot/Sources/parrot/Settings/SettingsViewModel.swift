@@ -7,6 +7,7 @@ final class SettingsViewModel: ObservableObject {
     let state: SettingsState
     let shortcutButton = ShortcutRecorderButton()
     let replacements: ReplacementsModel
+    @Published var playgroundText = ""
 
     private let loginItemController: LoginItemController
     private let onHotkeyChoiceChanged: (HotkeyChoice) -> Bool
@@ -118,6 +119,28 @@ final class SettingsViewModel: ObservableObject {
         case .ready, .failed: return false
         case .checking, .downloading, .downloaded, .loading: return true
         }
+    }
+
+    // MARK: Playground
+
+    /// Why holding the shortcut would do nothing right now.
+    var dictationBlocker: String? {
+        if let reason = state.recordingUnavailableReason { return "\(reason). Turn it on in General." }
+        if let error = state.shortcutError { return error }
+        switch state.modelState {
+        case .ready: return nil
+        case .failed: return "The speech model isn’t working. Check the Model tab."
+        case .checking, .downloading, .downloaded, .loading: return "The speech model is still getting ready."
+        }
+    }
+
+    func clearPlayground() {
+        playgroundText = ""
+        clearDictationReport()
+    }
+
+    func clearDictationReport() {
+        state.setDictationReport(nil)
     }
 
     // MARK: Permissions

@@ -54,6 +54,7 @@ public final class SettingsState {
     public private(set) var modelChangeAllowed = true
     public private(set) var shortcutError: String?
     public private(set) var permissionState: SyrinxPermissionState
+    private(set) var dictationReport: DictationReport?
 
     public var recordingUnavailableReason: String? {
         permissionState.recordingUnavailableReason
@@ -122,6 +123,12 @@ public final class SettingsState {
         guard loginItemStatus != status || loginItemOperationError != operationError else { return }
         loginItemStatus = status
         loginItemOperationError = operationError
+        notifyObservers()
+    }
+
+    func setDictationReport(_ report: DictationReport?) {
+        guard dictationReport != report else { return }
+        dictationReport = report
         notifyObservers()
     }
 

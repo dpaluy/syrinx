@@ -9,6 +9,12 @@
 - Recorded the unresolved Parakeet model-card license conflict as a release
   gate. Model bytes are not included.
 
+## 1.5.0 - 2026-12-30
+
+- Added a Playground tab to Settings, where you can try dictation and see the
+  model, the wait after you let go, and what Syrinx heard before your
+  replacements and spoken punctuation.
+
 ## 1.4.1 - 2026-12-30
 
 - Fixed setup staying behind other apps after you answer the Microphone prompt

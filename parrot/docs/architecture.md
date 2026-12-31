@@ -76,7 +76,7 @@ Sources/parrot/
   Input/             Fn monitor and cursor text injection
   Models/            Speech model registry and TinyASR file pins
   Transcription/     In-process WhisperKit and TinyASR paths, dev adapters
-  Settings/          Settings window, preferences and model state
+  Settings/          Settings window, Playground, preferences and model state
   FirstRun/          Setup window
   UI/                Overlay, menu bar state and the signature waveform
   AppContract.swift  Product identity and permission copy

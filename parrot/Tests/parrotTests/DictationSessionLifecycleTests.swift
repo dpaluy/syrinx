@@ -196,6 +196,12 @@ final class DictationSessionLifecycleTests: XCTestCase {
         XCTAssertTrue(delivered)
         XCTAssertEqual(transcriber.live.finished, recording)
         XCTAssertFalse(transcriber.live.isCancelled)
+        let report = try XCTUnwrap(session.settingsState.dictationReport)
+        XCTAssertEqual(report.outcome, .inserted)
+        XCTAssertEqual(report.modelName, LifecycleTestModel.model.displayName)
+        XCTAssertEqual(report.recordingSeconds, 0.3, accuracy: 0.001)
+        XCTAssertGreaterThan(report.waitSeconds, 0)
+        XCTAssertEqual(report.heard, "live text")
     }
 
     func testCancelDuringRecordingCancelsLiveTranscription() async throws {

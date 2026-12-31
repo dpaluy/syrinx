@@ -557,21 +557,32 @@ public final class DictationSession {
         } catch {
             menuBar.setDictationProblem(.microphoneFailed)
             setPhase(.idle)
-            onDictationFinished?(.microphoneFailed)
+            report(DictationReport(outcome: .microphoneFailed, modelName: model.displayName))
         }
+    }
+
+    private func report(_ report: DictationReport) {
+        settingsState.setDictationReport(report)
+        onDictationFinished?(report.outcome)
     }
 
     private func finishRecording(token: UInt64) {
         guard sessionToken == token, phase == .recording else { return }
         recordingLimitTask?.cancel()
         recordingLimitTask = nil
+        let released = ContinuousClock.now
         let samples = capture.stop()
+        let result = DictationReport(
+            outcome: .heardNothing,
+            modelName: model.displayName,
+            recordingSeconds: Double(samples.count) / AudioCapture.targetSampleRate
+        )
         let live = liveTranscription
         liveTranscription = nil
         guard UtteranceAcceptancePolicy.accepts(sampleCount: samples.count) else {
             live?.cancel()
             resetActiveSessionUI()
-            onDictationFinished?(.heardNothing)
+            report(result)
             return
         }
 
@@ -579,7 +590,8 @@ public final class DictationSession {
         overlay.show(.transcribing)
         menuBar.setTranscribing()
         let transcriber = self.transcriber
-        transcriptionTask = Task { [weak self, transcriber] in
+        transcriptionTask = Task { [weak self, transcriber, result] in
+            var result = result
             do {
                 let text = if let live {
                     try await live.finish(samples)
@@ -591,9 +603,14 @@ public final class DictationSession {
                       phase == .transcribing
                 else { return }
                 setPhase(.outputting)
-                let inserted = deliver(text)
+                result.waitSeconds = (ContinuousClock.now - released) / .seconds(1)
+                if let delivered = deliver(text) {
+                    result.outcome = .inserted
+                    result.heard = delivered.heard
+                    result.typed = delivered.typed
+                }
                 finishTranscription(token: token)
-                onDictationFinished?(inserted ? .inserted : .heardNothing)
+                report(result)
             } catch {
                 guard let self,
                       sessionToken == token,
@@ -601,13 +618,14 @@ public final class DictationSession {
                 else { return }
                 menuBar.setDictationProblem(.transcriptionFailed)
                 finishTranscription(token: token)
-                onDictationFinished?(.transcriptionFailed)
+                result.outcome = .transcriptionFailed
+                report(result)
             }
         }
     }
 
-    /// Returns false when the recording held no words.
-    private func deliver(_ text: String) -> Bool {
+    /// Returns nil when the recording held no words.
+    private func deliver(_ text: String) -> (heard: String, typed: String)? {
         let transcript = TextOutputPolicy.sanitize(text)
         guard !transcript.isEmpty,
               let output = TextOutputPolicy.output(
@@ -615,11 +633,11 @@ public final class DictationSession {
                   literalReplacements: preferences.literalReplacements,
                   spokenPunctuationEnabled: preferences.spokenPunctuationEnabled
               )
-        else { return false }
+        else { return nil }
         lastDictation = transcript
         menuBar.setLastDictationAvailable(true)
         textOutput.output(output)
-        return true
+        return (transcript, output)
     }
 
     private func finishTranscription(token: UInt64) {
