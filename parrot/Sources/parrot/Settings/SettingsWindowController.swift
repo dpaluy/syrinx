@@ -5,12 +5,14 @@ public enum SettingsPane: Int, CaseIterable, Sendable {
     case general
     case text
     case model
+    case playground
 
     var title: String {
         switch self {
         case .general: return "General"
         case .text: return "Text"
         case .model: return "Model"
+        case .playground: return "Playground"
         }
     }
 
@@ -19,6 +21,7 @@ public enum SettingsPane: Int, CaseIterable, Sendable {
         case .general: return "gearshape"
         case .text: return "character.cursor.ibeam"
         case .model: return "cpu"
+        case .playground: return "waveform"
         }
     }
 }
@@ -61,6 +64,7 @@ public final class SettingsWindowController: NSWindowController {
         addPane(.general, GeneralPane(model: model))
         addPane(.text, TextPane(model: model))
         addPane(.model, ModelPane(model: model))
+        addPane(.playground, PlaygroundPane(model: model))
 
         NotificationCenter.default.addObserver(
             self,

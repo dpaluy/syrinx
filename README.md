@@ -9,7 +9,7 @@ transcription.
 
 ## Project status
 
-Current version: **1.4.1**. See the [changelog](CHANGELOG.md) for release notes.
+Current version: **1.5.0**. See the [changelog](CHANGELOG.md) for release notes.
 
 Syrinx is pre-release software. A signed and notarized Mac application is not
 available until the signing, notarization, and clean-machine gates pass. The
@@ -52,6 +52,10 @@ model. Syrinx downloads it the first time you select it.
 | TinyASR | English | 34 MB |
 
 TinyASR files are stored in `~/Library/Application Support/Syrinx/TinyASR`.
+
+To test a model, open the **Playground** tab in Settings and dictate into the
+box. It shows how long you waited for the text, and what Syrinx heard if your
+replacements or spoken punctuation changed it.
 
 ## Required macOS permissions
 
@@ -107,16 +111,16 @@ swift test --package-path parrot
 
 ### Build a release version
 
-From the repository root, run this command and replace `1.4.1` with the
+From the repository root, run this command and replace `1.5.0` with the
 version that you want to build:
 
 ```sh
 ./scripts/release/build-app.sh --swift-build --unsigned-dry-run \
-  --skip-source-validation --version 1.4.1 --tag v1.4.1 \
-  --output-dir dist/1.4.1
+  --skip-source-validation --version 1.5.0 --tag v1.5.0 \
+  --output-dir dist/1.5.0
 ```
 
-The command creates `dist/1.4.1/Syrinx-1.4.1.zip`. The archive contains the
+The command creates `dist/1.5.0/Syrinx-1.5.0.zip`. The archive contains the
 release build of `Syrinx.app`, but it has only an ad-hoc signature. For a signed and notarized
 release, follow the [release operations](docs/release-operations.md).
 

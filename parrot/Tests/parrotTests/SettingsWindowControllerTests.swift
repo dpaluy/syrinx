@@ -25,7 +25,7 @@ final class SettingsWindowControllerTests: XCTestCase {
         let controller = makeController()
         let tabs = try XCTUnwrap(controller.window?.contentViewController as? NSTabViewController)
 
-        XCTAssertEqual(tabs.tabViewItems.map(\.label), ["General", "Text", "Model"])
+        XCTAssertEqual(tabs.tabViewItems.map(\.label), ["General", "Text", "Model", "Playground"])
         for pane in SettingsPane.allCases {
             controller.showSettings(pane)
             XCTAssertEqual(tabs.selectedTabViewItemIndex, pane.rawValue)
@@ -51,6 +51,14 @@ final class SettingsWindowControllerTests: XCTestCase {
             permissionState: SyrinxPermissionState(microphone: .denied, accessibility: .denied)
         )
         state.setShortcutError(String(repeating: "Choose another shortcut. ", count: 6))
+        let report = DictationReport(
+            outcome: .inserted,
+            modelName: model.displayName,
+            recordingSeconds: 60,
+            waitSeconds: 1.5,
+            heard: String(repeating: "a long dictation comma ", count: 60),
+            typed: String(repeating: "a long dictation, ", count: 60)
+        )
         let controller = SettingsWindowController(
             state: state,
             loginItemController: LoginItemController(service: FakeLoginItemService()),
@@ -59,6 +67,8 @@ final class SettingsWindowControllerTests: XCTestCase {
 
         for pane in SettingsPane.allCases {
             controller.showSettings(pane)
+            settle()
+            state.setDictationReport(report)
             settle()
             let window = try XCTUnwrap(controller.window)
             let contentView = try XCTUnwrap(window.contentView)
@@ -126,6 +136,26 @@ final class SettingsWindowControllerTests: XCTestCase {
         XCTAssertTrue(controller.window?.firstResponder === editor)
         XCTAssertEqual(editor.string, "hi there")
         XCTAssertEqual(editor.selectedRange(), selection)
+    }
+
+    func testPlaygroundTakesTheKeyboardEachTimeItOpens() throws {
+        let controller = makeController()
+        let window = try XCTUnwrap(controller.window)
+        controller.showSettings(.playground)
+        settle()
+        let box = try XCTUnwrap(window.firstResponder as? PracticeTextView)
+        box.insertText("hello", replacementRange: box.selectedRange())
+        XCTAssertEqual(controller.model.playgroundText, "hello")
+
+        controller.showSettings(.general)
+        settle()
+        controller.showSettings(.playground)
+        settle()
+        XCTAssertTrue(window.firstResponder is PracticeTextView)
+
+        controller.model.clearPlayground()
+        settle()
+        XCTAssertEqual((window.firstResponder as? PracticeTextView)?.string, "")
     }
 
     func testTypingInTheReplacementsTablePersistsConfiguredRules() throws {
@@ -362,7 +392,9 @@ final class SettingsWindowControllerTests: XCTestCase {
     private func interactiveControls(in view: NSView) -> [NSView] {
         var controls: [NSView] = []
         if !view.isHidden,
-           view is NSButton || view is NSSwitch || (view as? NSTextField)?.isEditable == true {
+           view is NSButton || view is NSSwitch
+               || (view as? NSTextField)?.isEditable == true
+               || (view as? NSTextView)?.isEditable == true {
             controls.append(view)
         }
         for subview in view.subviews {

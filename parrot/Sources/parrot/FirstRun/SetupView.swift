@@ -299,11 +299,6 @@ private struct SetupTrial: View {
             }
             VStack(alignment: .leading, spacing: 8) {
                 PracticeField(text: $model.practiceText)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 8)
-                            .strokeBorder(Color.accentColor.opacity(0.55), lineWidth: 2)
-                    }
                 hint.font(.subheadline).frame(height: 18)
             }
             .padding(20)
@@ -317,74 +312,17 @@ private struct SetupTrial: View {
         }
     }
 
-    private var key: Text {
-        let choice = model.state.hotkeyChoice
-        return choice == .fnOrGlobe
-            ? Text("\(Image(systemName: "globe")) fn")
-            : Text(choice.displayName)
-    }
+    private var key: Text { model.state.hotkeyChoice.label }
 
     @ViewBuilder
     private var hint: some View {
         switch trial {
         case .waiting:
             Text("Your words appear in this box.").foregroundStyle(.secondary)
-        case .heardNothing:
-            problem(Text("Syrinx didn’t hear anything. Hold \(key) while you talk, and check your microphone."))
-        case .microphoneFailed:
-            problem(Text("The microphone didn’t start. Check that one is connected, then try again."))
-        case .transcriptionFailed:
-            problem(Text("That didn’t work. Hold \(key) and try again."))
-        case .worked:
-            message(Text("That worked."), symbol: "checkmark.circle.fill", color: .green)
+        case .heardNothing: DictationHint(outcome: .heardNothing, key: key)
+        case .microphoneFailed: DictationHint(outcome: .microphoneFailed, key: key)
+        case .transcriptionFailed: DictationHint(outcome: .transcriptionFailed, key: key)
+        case .worked: DictationHint(outcome: .inserted, key: key)
         }
     }
-
-    private func problem(_ text: Text) -> some View {
-        message(text, symbol: "exclamationmark.triangle.fill", color: .orange)
-    }
-
-    private func message(_ text: Text, symbol: String, color: Color) -> some View {
-        HStack(spacing: 5) {
-            Image(systemName: symbol).foregroundStyle(color).accessibilityHidden(true)
-            text
-        }
-    }
-}
-
-/// A plain text box that is ready to type in as soon as it appears.
-private struct PracticeField: NSViewRepresentable {
-    @Binding var text: String
-
-    @MainActor
-    final class Coordinator: NSObject, NSTextViewDelegate {
-        var text: Binding<String>
-
-        init(text: Binding<String>) {
-            self.text = text
-        }
-
-        func textDidChange(_ notification: Notification) {
-            guard let view = notification.object as? NSTextView else { return }
-            text.wrappedValue = view.string
-        }
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
-
-    func makeNSView(context: Context) -> NSScrollView {
-        let scrollView = NSTextView.scrollableTextView()
-        if let view = scrollView.documentView as? NSTextView {
-            view.font = .systemFont(ofSize: 15)
-            view.isRichText = false
-            view.allowsUndo = true
-            view.textContainerInset = NSSize(width: 8, height: 10)
-            view.setAccessibilityLabel("Practice box")
-            view.delegate = context.coordinator
-            DispatchQueue.main.async { view.window?.makeFirstResponder(view) }
-        }
-        return scrollView
-    }
-
-    func updateNSView(_ scrollView: NSScrollView, context: Context) {}
 }
