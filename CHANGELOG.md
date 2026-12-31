@@ -11,7 +11,8 @@
 
 ## 1.4.1 - 2026-12-30
 
-- Fixed setup losing focus after you answer the Microphone prompt.
+- Fixed setup staying behind other apps after you answer the Microphone prompt
+  or finish a step in System Settings.
 
 ## 1.4.0 - 2026-12-30
 

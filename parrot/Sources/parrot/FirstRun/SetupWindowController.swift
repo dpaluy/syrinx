@@ -69,6 +69,7 @@ public final class SetupWindowController: NSWindowController {
         if !isOpen { model.startOver() }
         accessibilityGuide.stop()
         model.recheck()
+        _ = model.noticeFinishedOutsideStep()
         NSApp.activate(ignoringOtherApps: true)
         window?.deminiaturize(nil)
         window?.makeKeyAndOrderFront(nil)
@@ -98,16 +99,12 @@ public final class SetupWindowController: NSWindowController {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
                 guard !Task.isCancelled, let self else { return }
-                let step = self.model.nextStep
                 self.model.recheck()
                 if self.model.isReady { self.onReady() }
-                if self.accessibilityGuide.isActive {
-                    if self.model.stepState(.accessibility) == .done { self.showSetup() }
-                    continue
-                }
-                // System Settings is usually in front when a step completes.
-                if self.model.page == .checklist, self.model.nextStep != step {
-                    self.window?.orderFrontRegardless()
+                // Another app is usually in front when one of these finishes.
+                if self.model.noticeFinishedOutsideStep(), self.model.page == .checklist {
+                    self.showSetup()
+                    return
                 }
             }
         }
