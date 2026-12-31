@@ -13,6 +13,7 @@
 
 - Fixed setup staying behind other apps after you answer the Microphone prompt
   or finish a step in System Settings.
+- Fixed the downloadable zip, which could unpack to an app that would not open.
 
 ## 1.4.0 - 2026-12-30
 

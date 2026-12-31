@@ -113,5 +113,26 @@ class AppReleaseSigningTests(unittest.TestCase):
             )
 
 
+class AppArchiveTests(unittest.TestCase):
+    def test_ditto_keeps_the_executable_bit(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            app = root / app_release.APP_NAME
+            executable = app / "Contents" / "MacOS" / app_release.EXECUTABLE
+            executable.parent.mkdir(parents=True)
+            executable.write_bytes(b"binary")
+            executable.chmod(0o755)
+            archive = root / "Syrinx.zip"
+
+            app_release.zip_app(app, archive)
+            subprocess.run(
+                ["/usr/bin/ditto", "-x", "-k", str(archive), str(root / "unpacked")],
+                check=True,
+            )
+
+            unpacked = root / "unpacked" / executable.relative_to(root)
+            self.assertEqual(unpacked.stat().st_mode & 0o777, 0o755)
+
+
 if __name__ == "__main__":
     unittest.main()

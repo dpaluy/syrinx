@@ -117,7 +117,7 @@ version that you want to build:
 ```
 
 The command creates `dist/1.4.1/Syrinx-1.4.1.zip`. The archive contains the
-release build of `Syrinx.app`, but it is unsigned. For a signed and notarized
+release build of `Syrinx.app`, but it has only an ad-hoc signature. For a signed and notarized
 release, follow the [release operations](docs/release-operations.md).
 
 Real-model integration tests require separately managed model and audio

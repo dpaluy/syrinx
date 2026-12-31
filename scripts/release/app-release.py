@@ -201,14 +201,15 @@ def zip_app(app: Path, destination: Path) -> None:
             info = zipfile.ZipInfo(name + "/")
             info.date_time = (1980, 1, 1, 0, 0, 0)
             info.create_system = 3
-            info.external_attr = (0o755 & 0o777) << 16
+            info.external_attr = (stat.S_IFDIR | 0o755) << 16
             archive.writestr(info, b"")
         for path in files:
             relative = safe_relative(Path(APP_NAME) / path.relative_to(app))
             info = zipfile.ZipInfo(relative)
             info.date_time = (1980, 1, 1, 0, 0, 0)
             info.create_system = 3
-            info.external_attr = (stat.S_IMODE(path.stat().st_mode) & 0o777) << 16
+            # ditto ignores the permissions of an entry with no file type.
+            info.external_attr = (stat.S_IFREG | (path.stat().st_mode & 0o777)) << 16
             archive.writestr(info, path.read_bytes())
     os.replace(temporary, destination)
 
@@ -320,6 +321,8 @@ def make_app(args: argparse.Namespace, binary: Path, destination: Path, workspac
     with (contents / "Info.plist").open("wb") as handle:
         plistlib.dump(info, handle, sort_keys=False)
     validate_app_bundle(app)
+    # The linker signs only the executable; macOS rejects a bundle without a full signature.
+    run_tool(["codesign", "--force", "--deep", "--sign", "-", str(app)])
     zip_app(app, destination)
     return app
 
@@ -559,12 +562,16 @@ def verify_output(args: argparse.Namespace, signed: bool) -> None:
     if not signed and notary.get("status") != "Not Applicable":
         fail("unsigned dry run has a signing result")
     with tempfile.TemporaryDirectory(prefix="syrinx-app-verify-") as raw:
-        app = extract_zip(output / ("%s-%s.zip" % (PRODUCT, args.version)), Path(raw) / "input")
+        archive = output / ("%s-%s.zip" % (PRODUCT, args.version))
+        extract_zip(archive, Path(raw) / "input")
+        # Validate what ditto unpacks: it reads permissions more strictly than zipfile.
+        run_tool(["/usr/bin/ditto", "-x", "-k", str(archive), str(Path(raw) / "ditto")])
+        app = Path(raw) / "ditto" / APP_NAME
         info = validate_app_bundle(app)
         if info.get("CFBundleShortVersionString") != args.version:
             fail("app version does not match the release version")
+        run_tool(["codesign", "--verify", "--deep", "--strict", "--verbose=2", str(app)])
         if signed:
-            run_tool(["codesign", "--verify", "--deep", "--strict", "--verbose=2", str(app)])
             validate_signed_entitlements(app)
     lines = (output / "SHA256SUMS").read_text(encoding="utf-8").splitlines()
     names = set()
