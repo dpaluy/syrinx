@@ -9,6 +9,10 @@
 - Recorded the unresolved Parakeet model-card license conflict as a release
   gate. Model bytes are not included.
 
+## 1.4.1 - 2026-12-30
+
+- Fixed setup losing focus after you answer the Microphone prompt.
+
 ## 1.4.0 - 2026-12-30
 
 - Setup now guides you through Accessibility access: a panel on the System
