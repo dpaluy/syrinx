@@ -108,6 +108,26 @@ final class SetupModelTests: XCTestCase {
         XCTAssertEqual(model.stepState(.key), .todo(button: "Open Keyboard Settings…"))
     }
 
+    func testSetupReturnsForEachStepFinishedOutsideSyrinxButNotForTheModel() {
+        let model = makeModel()
+        XCTAssertFalse(model.noticeFinishedOutsideStep())
+
+        // Out of order: the key step is still open.
+        state.setPermissionState(.init(microphone: .granted, accessibility: .denied))
+        XCTAssertTrue(model.noticeFinishedOutsideStep())
+        XCTAssertFalse(model.noticeFinishedOutsideStep())
+
+        state.setModelState(.ready)
+        XCTAssertFalse(model.noticeFinishedOutsideStep())
+
+        fnKeyDoesNothing = true
+        model.recheck()
+        XCTAssertTrue(model.noticeFinishedOutsideStep())
+
+        state.setPermissionState(.granted)
+        XCTAssertTrue(model.noticeFinishedOutsideStep())
+    }
+
     func testGuideSitsInsideTheBottomRightOfTheSettingsWindow() {
         let frame = AccessibilityGuide.frame(
             onWindow: CGRect(x: 100, y: 50, width: 740, height: 625),

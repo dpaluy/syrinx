@@ -103,11 +103,21 @@ final class SyrinxAppDelegate: NSObject, NSApplicationDelegate {
         switch pane {
         case .microphone:
             Task {
-                await Permissions.recoverMicrophone()
+                let prompted = await Permissions.recoverMicrophone()
                 recheckPermissions()
+                if prompted { returnFromPrompt() }
             }
         case .accessibility:
             preparedSetupWindow()?.guideAccessibility()
+        }
+    }
+
+    /// macOS gives focus to another app when its prompt closes.
+    private func returnFromPrompt() {
+        if let setupWindow, setupWindow.isOpen {
+            setupWindow.showSetup()
+        } else {
+            NSApp.activate(ignoringOtherApps: true)
         }
     }
 
@@ -186,12 +196,14 @@ private enum Permissions {
     }
 
     /// Asks once if macOS still can; otherwise opens the right System Settings page.
-    static func recoverMicrophone() async {
+    /// Returns whether macOS showed its prompt.
+    static func recoverMicrophone() async -> Bool {
         if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
             _ = await AVCaptureDevice.requestAccess(for: .audio)
-        } else {
-            openSettings(anchor: "Privacy_Microphone")
+            return true
         }
+        openSettings(anchor: "Privacy_Microphone")
+        return false
     }
 
     /// macOS ties an entry to one build of an ad-hoc signed app. After an update

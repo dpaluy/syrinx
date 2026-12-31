@@ -86,6 +86,7 @@ final class SetupModel: ObservableObject {
     private let onHotkeyChoiceChanged: (HotkeyChoice) -> Bool
     private let onRetryModel: () -> Void
     private var insertedWords = false
+    private var finishedOutsideSteps: Set<SetupStep> = []
 
     init(
         state: SettingsState,
@@ -111,6 +112,7 @@ final class SetupModel: ObservableObject {
             self.shortcutButton.setShortcut(self.state.hotkeyChoice)
             self.objectWillChange.send()
         }
+        _ = noticeFinishedOutsideStep()
     }
 
     var usesFnKey: Bool { state.hotkeyChoice == .fnOrGlobe }
@@ -203,6 +205,15 @@ final class SetupModel: ObservableObject {
         if self.fnKeyDoesNothing != fnKeyDoesNothing {
             self.fnKeyDoesNothing = fnKeyDoesNothing
         }
+    }
+
+    /// Whether a step that sends the user to a macOS prompt or System Settings
+    /// was finished since the last call. The model is not one: it finishes by
+    /// itself, and must not interrupt other work.
+    func noticeFinishedOutsideStep() -> Bool {
+        let finished = Set([.key, .microphone, .accessibility].filter { stepState($0) == .done })
+        defer { finishedOutsideSteps = finished }
+        return !finished.isSubset(of: finishedOutsideSteps)
     }
 
     func startOver() {
