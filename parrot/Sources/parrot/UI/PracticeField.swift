@@ -86,7 +86,7 @@ struct DictationHint: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
             Image(systemName: outcome == .inserted ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                .foregroundStyle(outcome == .inserted ? .green : .orange)
+                .foregroundStyle(Color(nsColor: outcome == .inserted ? MajesticTokens.Color.success : MajesticTokens.Color.warning))
                 .accessibilityHidden(true)
             message
         }

@@ -13,7 +13,7 @@ struct PlaygroundPane: View {
                     PracticeField(text: $model.playgroundText)
                         .frame(height: 100)
                     HStack(alignment: .firstTextBaseline) {
-                        status.font(.subheadline)
+                        status.font(.callout)
                         Spacer(minLength: 8)
                         Button("Clear", action: model.clearPlayground)
                             .disabled(model.playgroundText.isEmpty && state.dictationReport == nil)

@@ -122,7 +122,7 @@ final class SetupModel: ObservableObject {
         case .key:
             if isChoosingAnotherKey { return .recordingShortcut }
             if let error = state.shortcutError {
-                return .problem(error, button: "Choose Another Key…")
+                return .problem(error, button: "Choose another key…")
             }
             return !usesFnKey || fnKeyDoesNothing ? .done : .todo(button: "Open Keyboard Settings…")
         case .microphone:
@@ -148,7 +148,7 @@ final class SetupModel: ObservableObject {
                     state.modelFailure == .download
                         ? "The download stopped. Check your internet connection."
                         : "The model didn’t load.",
-                    button: "Try Again"
+                    button: "Try again"
                 )
             }
         }
